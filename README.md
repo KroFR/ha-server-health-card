@@ -8,7 +8,7 @@
 
 A custom Lovelace card for [Home Assistant](https://www.home-assistant.io/) that brings server health, system resources, Home Assistant information, network activity, storage, updates, and backups into a single compact dashboard card.
 
-HA Server Health Card automatically discovers supported entities, displays 24-hour trends, and calculates a global health status from configurable Warning and Critical thresholds.
+HA Server Health Card automatically discovers supported entities from Home Assistant, System Monitor, Uptime, Backup, and Recorder. It displays 24-hour trends and calculates a global health status from configurable Warning and Critical thresholds.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
@@ -28,13 +28,86 @@ HA Server Health Card automatically discovers supported entities, displays 24-ho
 ## ℹ️ Prerequisites
 
 - Home Assistant 2025.1 or newer recommended
-- [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) is recommended for CPU, memory, disk, uptime, IP address, network, and storage metrics
-- The [Uptime integration](https://www.home-assistant.io/integrations/uptime/) is required to display the Home Assistant container uptime
+- [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) is recommended for host CPU, memory, disk, uptime, IP address, network, storage, and swap metrics
+- The [Uptime integration](https://www.home-assistant.io/integrations/uptime/) is required only for the Home Assistant Core uptime
 - The card works for both administrator and non-administrator users. The Containers & Apps section requires an administrator account because it relies on the Home Assistant Supervisor API
 - Backup entities are required for backup summary tiles. Backup destinations and detailed Backup Manager data require an administrator account
 - Update entities are required for update information
 
-If System Monitor is unavailable or a sensor is disabled, the affected tile displays **Not available** or **Non disponible**.
+If an optional integration is unavailable or a required entity is disabled, the affected tile displays **Not available** or **Non disponible**. Other sections continue to work normally.
+
+### Entity sources
+
+The card combines native Home Assistant data with entities supplied by optional integrations. Not every value displayed by the card requires System Monitor.
+
+| Data displayed | Source | Required entity or data |
+|---|---|---|
+| Home Assistant Core version and update | Home Assistant | Native update entity |
+| Supervisor version and update | Home Assistant | Native update entity |
+| Home Assistant OS version and update | Home Assistant | Native update entity |
+| Devices and entities statistics | Home Assistant | Native registries |
+| Automations and Helpers statistics | Home Assistant | Native registries and APIs |
+| Available updates | Home Assistant | Native `update` entities |
+| Backup status, dates, size, destinations, and history | Home Assistant | Backup entities and Backup Manager APIs |
+| Recorder status and backlog | Home Assistant | Recorder API |
+| Database size | Home Assistant or another integration | Compatible data-size sensor |
+| Home Assistant Core and Supervisor CPU/RAM | Home Assistant | Recorder statistics exposed for the related containers |
+| Home Assistant Core uptime | [Uptime integration](https://www.home-assistant.io/integrations/uptime/) | Enabled Uptime entity |
+| Host CPU usage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Processor usage |
+| Host memory usage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Memory usage (%) |
+| Host disk usage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Disk usage (%) |
+| Host uptime | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Last boot or uptime |
+| Host IPv4 address | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | IPv4 address |
+| Network download and upload | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Incoming and outgoing network throughput |
+| Storage volumes | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Disk free, disk used, and/or disk usage (%) |
+| Swap storage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Swap free, swap used, and/or swap usage (%) |
+
+> [!IMPORTANT]
+> System Monitor entities may be disabled by default. The card detects enabled entities but does not enable them automatically. Enable the System Monitor entities that correspond to the information you want to display.
+
+### System Monitor entities
+
+For the complete **System**, **Network**, and **Storage** sections, enable the following entities in the System Monitor integration:
+
+| System Monitor entity | Used by the card for | Example |
+|---|---|---|
+| Processor usage | Host CPU tile, 24-hour history, and Health analysis | `sensor.system_monitor_processor_use` |
+| Memory usage (%) | Host memory tile, 24-hour history, and Health analysis | `sensor.system_monitor_memory_usage` |
+| Disk usage (%) | Primary disk tile, storage percentage, and Health analysis | `sensor.system_monitor_disk_usage`, `sensor.system_monitor_diskdata_usage`, ... |
+| Disk used | Used storage size | `sensor.system_monitor_disk_use`, `sensor.system_monitor_diskdata_use`, ... |
+| Disk free | Free and total storage size | `sensor.system_monitor_disk_free`, `sensor.system_monitor_diskdata_free`, ... |
+| Last boot or uptime | Host uptime | `sensor.system_monitor_last_boot` |
+| IPv4 address | Host IPv4 address | `sensor.system_monitor_ipv4_address_enp0s5` |
+| Network throughput in | Download activity for the selected interface | `sensor.system_monitor_network_throughput_in_enp0s5` |
+| Network throughput out | Upload activity for the selected interface | `sensor.system_monitor_network_throughput_out_enp0s5` |
+| Swap usage (%) | Swap usage percentage | `sensor.system_monitor_swap_usage` |
+| Swap used | Used swap size | `sensor.system_monitor_swap_use` |
+| Swap free | Free and total swap size | `sensor.system_monitor_swap_free` |
+
+You do not need to enable every System Monitor entity.
+
+For example, to display only host CPU and memory, enable **Processor usage** and **Memory usage (%)**. Other System Monitor entities can remain disabled.
+
+For complete storage details, enable **Disk usage (%)**, **Disk used**, and **Disk free** for the required mount points. The percentage entity provides the usage level, while the used and free entities provide size details.
+
+For network monitoring, enable both incoming and outgoing throughput entities for the physical interface used by the Home Assistant host. The card filters common virtual interfaces such as loopback, Docker, `veth`, and bridge interfaces.
+
+System Monitor availability depends on the Home Assistant installation method and the host operating system. If the host does not expose a supported metric, leave the related entity disabled. The card will continue to display the available metrics.
+
+### Uptime integration
+
+The Uptime integration is used specifically for the **Home Assistant Core uptime** displayed in the System section.
+
+This differs from the host uptime supplied by System Monitor:
+
+- **Host uptime** comes from System Monitor
+- **Home Assistant Core uptime** comes from the Uptime integration
+
+| Uptime entity | Used by the card for | Example |
+|---|---|---|
+| Uptime | HA Core uptime | `sensor.uptime` |
+
+If the Uptime integration is missing or its entity is disabled, only the Home Assistant Core uptime is unavailable. Host metrics and the other card sections continue to work.
 
 ## 📦 Installation
 
@@ -78,7 +151,7 @@ A minimal configuration is enough:
 type: custom:ha-server-health-card
 ```
 
-The card automatically discovers supported Home Assistant entities.
+The card automatically discovers supported entities from Home Assistant and the installed supported integrations.
 
 ### ⚙️ Configuration
 
@@ -193,6 +266,10 @@ The global Health bar summarizes the current server state:
 
 Select the Health bar to display the detected issues. Its open or closed state is saved per Home Assistant user. Use `health_status_display` to show the bar always, only when an issue is detected, or never. Hiding the bar does not disable Health analysis, threshold coloring, or configured checks.
 
+| Light Theme | Dark Theme |
+| ----------- | ---------- |
+| <img width="451" height="183" alt="image" src="https://github.com/user-attachments/assets/0c591d51-88a0-4f2e-aa74-787b9f5aa6b2" /> | <img width="455" height="187" alt="image" src="https://github.com/user-attachments/assets/5a90bf43-08bc-460d-95ff-4f5c289a7d6d" /> |
+
 #### Default thresholds
 
 | Metric | Warning | Critical |
@@ -225,7 +302,7 @@ Unavailable-entity Health analysis waits for Home Assistant registry data before
 
 ## 🖥️ System
 
-The System section displays host CPU, memory and disk usage, IPv4 address, and uptime. When Recorder statistics are available, it also displays CPU and RAM usage for Home Assistant Core and Supervisor.
+The System section combines data from several sources. System Monitor supplies host CPU, memory, disk usage, IPv4 address, and host uptime. The Uptime integration supplies Home Assistant Core uptime. When Recorder statistics are available, the card also displays CPU and RAM usage for Home Assistant Core and Supervisor.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
@@ -298,7 +375,13 @@ For each detected destination available to an administrator account, the card di
 ### System tiles display Not available
 
 - Install or enable the [System Monitor integration](https://www.home-assistant.io/integrations/systemmonitor/)
-- Check that the required System Monitor sensors are enabled
+- Open the System Monitor integration and enable the entity required by the affected tile
+- For CPU, enable **Processor usage**
+- For memory, enable **Memory usage (%)**
+- For disk usage, enable **Disk usage (%)**
+- For size details, also enable **Disk used** and **Disk free**
+- For host uptime, enable **Last boot** or **Uptime**
+- For the IPv4 tile, enable **IPv4 address**
 - Reload the integration, then refresh the dashboard
 
 ### Home Assistant container uptime is not displayed
