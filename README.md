@@ -301,6 +301,12 @@ For each detected destination available to an administrator account, the card di
 - Check that the required System Monitor sensors are enabled
 - Reload the integration, then refresh the dashboard
 
+### Home Assistant container uptime is not displayed
+
+- Install or enable the [Uptime integration](https://www.home-assistant.io/integrations/uptime/)
+- Check that the Uptime entity exists and is enabled
+- Reload the integration, then refresh the dashboard
+
 ### Database size is not displayed
 
 - Verify that a database-size sensor exists
