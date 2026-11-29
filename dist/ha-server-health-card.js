@@ -2148,6 +2148,10 @@ class HaServerHealthCard extends HTMLElement {
 			const normalizedKey = key.replace("swap_", "disk_");
 			(disks.Swap ??= {})[normalizedKey] ??= entry.entity_id;
 		}
+		if (disks.Swap) {
+			const swapUsage = this._diskUsage(disks.Swap);
+			if (Number.isFinite(swapUsage.total) && swapUsage.total <= 0) delete disks.Swap;
+		}
 		return disks;
 	}
 
