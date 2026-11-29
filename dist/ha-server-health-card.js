@@ -68,6 +68,7 @@ const TRANSLATIONS = {
 		scenes: "Scenes",
 		helpers: "Helpers",
 		unavailableEntities: "Unavailable",
+		excludedEntities: "Excluded",
 		repairs: "Repairs",
 		warnings: "Warnings",
 		errors: "Errors",
@@ -160,7 +161,14 @@ const TRANSLATIONS = {
 		warningThreshold: "Warning threshold",
 		criticalThreshold: "Critical threshold",
 		thresholdOrderError: "Warning must be lower than Critical",
-		unavailableThreshold: "Unavailable entities threshold (%)",
+		unavailableThreshold: "Unavailable entities threshold",
+		unavailableThresholdMode: "Unavailable entities threshold mode",
+		unavailableThresholdPercentage: "%",
+		unavailableThresholdCount: "Count",
+		unavailableExcludedEntities: "Excluded unavailable entities",
+		unavailableExcludedEntitiesHelp: "Excluded entities are ignored in both the unavailable count and percentage.",
+		unavailableExcludedPatterns: "Excluded entity patterns",
+		unavailableExcludedPatternsHelp: "Comma-separated wildcard patterns. Example: sensor.mower_*, binary_sensor.mower_*",
 		updatesThreshold: "Available updates threshold",
 		platformChecks: "Additional checks",
 		checkHaCoreUpdate: "Alert when an HA Core update is available",
@@ -246,6 +254,7 @@ const TRANSLATIONS = {
 		scenes: "Scènes",
 		helpers: "Entrées",
 		unavailableEntities: "Indisponibles",
+		excludedEntities: "Exclues",
 		repairs: "Réparations",
 		warnings: "Avertissements",
 		errors: "Erreurs",
@@ -338,7 +347,14 @@ const TRANSLATIONS = {
 		warningThreshold: "Seuil de vigilance",
 		criticalThreshold: "Seuil Critique",
 		thresholdOrderError: "Le seuil de vigilance doit être inférieur au seuil critique",
-		unavailableThreshold: "Seuil d’entités indisponibles (%)",
+		unavailableThreshold: "Seuil d’entités indisponibles",
+		unavailableThresholdMode: "Mode du seuil d’entités indisponibles",
+		unavailableThresholdPercentage: "%",
+		unavailableThresholdCount: "Nombre",
+		unavailableExcludedEntities: "Entités indisponibles exclues",
+		unavailableExcludedEntitiesHelp: "Les entités exclues sont ignorées dans le nombre et le pourcentage d’entités indisponibles.",
+		unavailableExcludedPatterns: "Motifs d’entités exclues",
+		unavailableExcludedPatternsHelp: "Motifs wildcard séparés par des virgules. Exemple : sensor.mower_*, binary_sensor.mower_*",
 		updatesThreshold: "Seuil de mises à jour disponibles",
 		platformChecks: "Contrôles supplémentaires",
 		checkHaCoreUpdate: "Alerter si une mise à jour HA Core est disponible",
@@ -418,8 +434,11 @@ const DEFAULT_CONFIG = {
 	health_database_variation_critical: 50,
 	health_backup_variation_warning: 25,
 	health_backup_variation_critical: 50,
+	health_unavailable_mode: "percentage",
 	health_unavailable_warning: 5,
 	health_unavailable_critical: 15,
+	health_unavailable_excluded_entities: [],
+	health_unavailable_excluded_patterns: [],
 	health_updates_warning: 10,
 	health_updates_critical: 20,
 	health_check_core_update: true,
@@ -445,7 +464,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._unsubscribeCollapsed = null;
 		this._initialized = false;
 		this._metricHistory = { key: "", loadedAt: 0, loading: false, series: {} };
-		this._registryCounts = { apps: null, marketplace: null, devices: null, entities: null, enabledEntities: null, disabledEntities: null, automations: null, helpers: null, unavailable: null };
+		this._registryCounts = { apps: null, marketplace: null, devices: null, entities: null, enabledEntities: null, disabledEntities: null, automations: null, helpers: null, unavailable: null, unavailableEntityIds: [] };
 		this._marketplaceUpdateEntities = new Set();
 		this._entityRegistry = [];
 		this._deviceRegistry = [];
@@ -817,6 +836,30 @@ class HaServerHealthCard extends HTMLElement {
 		return { ...this._registryCounts };
 	}
 
+	_unavailableExclusionPatterns() { const value=this._config?.health_unavailable_excluded_patterns; return (Array.isArray(value)?value:typeof value==="string"?value.split(","):[]).map((pattern)=>String(pattern||"").trim().toLowerCase()).filter(Boolean); }
+
+	_wildcardMatch(value, pattern) { const escaped=pattern.replace(/[.+?^${}()|[\]\\]/g,"\\$&").replace(/\*/g,".*"); try{return new RegExp(`^${escaped}$`,"i").test(value);}catch(_error){return false;} }
+
+	_unavailableExcludedSet() {
+		const configured=Array.isArray(this._config?.health_unavailable_excluded_entities)?this._config.health_unavailable_excluded_entities:[];
+		const explicit=new Set(configured.filter((id)=>this._isValidEntityId(id)));
+		const patterns=this._unavailableExclusionPatterns();
+		const known=new Set([...Object.keys(this._hass?.states||{}),...this._entityRegistry.map((entry)=>entry?.entity_id).filter(Boolean)]);
+		const excluded=new Set([...explicit].filter((id)=>known.has(id)));
+		for(const id of known) if(patterns.some((pattern)=>this._wildcardMatch(id,pattern))) excluded.add(id);
+		return excluded;
+	}
+
+	_unavailableEntityStats(counts=this._instanceCounts()) { const excluded=this._unavailableExcludedSet(); const ids=Array.isArray(counts.unavailableEntityIds)?counts.unavailableEntityIds:[]; const unavailable=ids.length?ids.filter((id)=>!excluded.has(id)).length:Math.max(0,Number(counts.unavailable)||0); const total=Math.max(0,(Number(counts.entities)||0)-excluded.size); return {unavailable,total,ratio:total>0?unavailable/total:0,excluded:excluded.size}; }
+
+	_unavailableThresholdMode() {
+		return this._config?.health_unavailable_mode === "count" ? "count" : "percentage";
+	}
+
+	_unavailableHealthValue(stats = this._unavailableEntityStats()) {
+		return this._unavailableThresholdMode() === "count" ? stats.unavailable : stats.ratio;
+	}
+
 	_frontendAutomationCount(entityRegistry) {
 		const registryById = new Map((entityRegistry || []).map((entry) => [entry.entity_id, entry]));
 		const automationIds = new Set();
@@ -908,6 +951,7 @@ class HaServerHealthCard extends HTMLElement {
 					|| /(?:^|[._-])hacs(?:[._-]|$)|marketplace|custom[ _-]?(?:component|card)|plugin/.test(`${entityId} ${name}`);
 			});
 			this._marketplaceUpdateEntities = new Set(marketplaceInstalledEntities.map((entry) => entry.entity_id));
+			const unavailableEntityIds = Object.values(this._hass?.states || {}).filter((state) => state.state === "unavailable").map((state) => state.entity_id);
 			this._registryCounts = {
 				apps: Array.isArray(addons) ? addons.length : null,
 				marketplace: marketplaceInstalledEntities.length,
@@ -917,7 +961,8 @@ class HaServerHealthCard extends HTMLElement {
 				disabledEntities: disabledEntityIds.size,
 				automations: this._frontendAutomationCount(this._entityRegistry),
 				helpers: await this._frontendHelperCount(Array.isArray(configEntries) ? configEntries : [], this._entityRegistry),
-				unavailable: Object.values(this._hass?.states || {}).filter((state) => state.state === "unavailable").length,
+				unavailable: unavailableEntityIds.length,
+				unavailableEntityIds,
 			};
 		} catch (error) {
 			console.error("[ha-server-health-card][frontend-counts] Unable to load frontend counts", error);
@@ -1354,7 +1399,9 @@ class HaServerHealthCard extends HTMLElement {
 			backupSize: { warning: this._healthConfigNumber("health_backup_size_warning", 1500, 0, 1000000), critical: this._healthConfigNumber("health_backup_size_critical", 3000, 0, 1000000) },
 			databaseVariation: { warning: this._healthConfigNumber("health_database_variation_warning", 25, 0, 10000), critical: this._healthConfigNumber("health_database_variation_critical", 50, 0, 10000) },
 			backupVariation: { warning: this._healthConfigNumber("health_backup_variation_warning", 25, 0, 10000), critical: this._healthConfigNumber("health_backup_variation_critical", 50, 0, 10000) },
-			unavailableRatio: { warning: this._healthConfigNumber("health_unavailable_warning", 5) / 100, critical: this._healthConfigNumber("health_unavailable_critical", 15) / 100 },
+			unavailableRatio: this._unavailableThresholdMode() === "count"
+				? { warning: this._healthConfigNumber("health_unavailable_warning", 5, 0, 1000000), critical: this._healthConfigNumber("health_unavailable_critical", 15, 0, 1000000) }
+				: { warning: this._healthConfigNumber("health_unavailable_warning", 5) / 100, critical: this._healthConfigNumber("health_unavailable_critical", 15) / 100 },
 			updates: { warning: this._healthConfigNumber("health_updates_warning", 10, 0, 10000), critical: this._healthConfigNumber("health_updates_critical", 20, 0, 10000) },
 		};
 	}
@@ -1451,16 +1498,16 @@ class HaServerHealthCard extends HTMLElement {
 		}
 
 		const counts = this._instanceCounts();
-		if (Number.isFinite(counts.unavailable) && Number.isFinite(counts.entities) && counts.entities > 0) {
-			const unavailableRatio = counts.unavailable / counts.entities;
-			const unavailableLevel = this._healthLevelFor("unavailableRatio", unavailableRatio);
+		const unavailableStats = this._unavailableEntityStats(counts);
+		if (Number.isFinite(unavailableStats.unavailable) && unavailableStats.total > 0) {
+			const unavailableLevel = this._healthLevelFor("unavailableRatio", this._unavailableHealthValue(unavailableStats));
 			if (unavailableLevel) {
 				issues.push({
 					metric: "unavailable",
 					section: "home-assistant",
 					level: unavailableLevel,
 					label: this._t("labels.unavailableRatio"),
-					value: `${new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(unavailableRatio * 100)}% (${counts.unavailable}/${counts.entities})`,
+					value: `${new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(unavailableStats.ratio * 100)}% (${unavailableStats.unavailable}/${unavailableStats.total})`,
 				});
 			}
 		}
@@ -1820,7 +1867,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_renderHomeAssistant(counts = this._instanceCounts()) {
-		const unavailableRatio = Number.isFinite(counts.unavailable) && Number.isFinite(counts.entities) && counts.entities > 0 ? counts.unavailable / counts.entities : 0;
+		const unavailableStats = this._unavailableEntityStats(counts);
 		const configurationStats = [
 			[counts.devices, this._t("labels.devices"), "", "/config/devices/dashboard"],
 			[counts.automations, this._t("labels.automations"), "", "/config/automation/dashboard"],
@@ -1832,7 +1879,8 @@ class HaServerHealthCard extends HTMLElement {
 			[counts.entities, this._t("labels.total"), "", "/config/entities"],
 			[counts.enabledEntities, this._t("labels.enabledEntities"), "", "/config/entities?status=enabled"],
 			[counts.disabledEntities, this._t("labels.disabledEntities"), "", "/config/entities?status=disabled"],
-			[counts.unavailable, this._t("labels.unavailableEntities"), this._healthLevelFor("unavailableRatio", unavailableRatio), "/config/entities?sort=device&group=visible&status=unavailable"],
+			[unavailableStats.unavailable, this._t("labels.unavailableEntities"), this._healthLevelFor("unavailableRatio", this._unavailableHealthValue(unavailableStats)), "/config/entities?sort=device&group=visible&status=unavailable"],
+			[unavailableStats.excluded, this._t("labels.excludedEntities"), "", ""],
 		];
 		const canNavigateConfiguration = this._hass?.user?.is_admin === true;
 		const renderStats = (stats) => stats.map(([value, label, level, path]) => {
@@ -2844,7 +2892,7 @@ class HaServerHealthCard extends HTMLElement {
 			.version-tile ha-icon { color:var(--primary-color); --mdc-icon-size:20px; } .version-tile span,.version-tile small,.version-tile strong,.version-tile em { display:block; min-width:0; }
 			.version-tile small { overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.1; text-overflow:ellipsis; white-space:nowrap; } .version-tile strong { margin-top:2px; overflow:hidden; font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; } .version-tile em { margin-top:3px; overflow:hidden; color:var(--green); font-size:var(--sh-font-small); font-style:normal; line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
 			.version-tile.has-update { border-color:var(--orange); } .version-tile.has-update ha-icon,.version-tile.has-update em { color:var(--orange); }
-			.instance-group { margin-top:8px; padding:9px 10px 10px; border:1px solid var(--divider-color); border-radius:9px; background:var(--ha-server-tile-background); } .instance-group-title { margin:0 0 8px; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); line-height:1.2; text-transform:uppercase; letter-spacing:.04em; } .instance-summary { display:grid; gap:10px 14px; } .configuration-summary { grid-template-columns:repeat(var(--configuration-columns,5),minmax(0,1fr)); } .entities-summary { grid-template-columns:repeat(4,minmax(0,1fr)); }
+			.instance-group { margin-top:8px; padding:9px 10px 10px; border:1px solid var(--divider-color); border-radius:9px; background:var(--ha-server-tile-background); } .instance-group-title { margin:0 0 8px; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); line-height:1.2; text-transform:uppercase; letter-spacing:.04em; } .instance-summary { display:grid; gap:10px 14px; } .configuration-summary { grid-template-columns:repeat(var(--configuration-columns,5),minmax(0,1fr)); } .entities-summary { grid-template-columns:repeat(5,minmax(0,1fr)); }
 			.instance-stat { display:flex; flex-direction:column; min-width:0; padding:0; border:0; color:inherit; background:transparent; font:inherit; text-align:left; cursor:default; } .instance-stat.is-clickable { cursor:pointer; } .instance-stat.is-clickable:hover strong,.instance-stat.is-clickable:focus-visible strong { color:var(--primary-color); } .instance-stat.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:3px; border-radius:4px; } .instance-stat strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.2; } .instance-stat small { margin-top:2px; overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.2; text-overflow:ellipsis; white-space:nowrap; } .instance-stat.warning strong,.instance-stat.warning small { color:var(--orange); }
 			.system-info-tile strong { white-space:normal; overflow-wrap:anywhere; } .optional-integration-tile.is-missing,.mini-graph.is-missing { cursor:help; } .optional-integration-tile.is-missing ha-icon,.optional-integration-tile.is-missing strong,.mini-graph.is-missing ha-icon,.mini-graph.is-missing strong { color:var(--secondary-text-color); }
 			.network-interfaces { display:grid; gap:9px; } .network-interface + .network-interface { padding-top:9px; border-top:1px solid var(--divider-color); } .info-grid,.traffic-grid,.health-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:7px; }
@@ -3004,7 +3052,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 	_render() {
 		if (!this._config) return;
 		this.innerHTML=`<style>
-			.editor{display:grid;gap:12px;padding:8px 0}details.section{overflow:hidden;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px)}summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;color:var(--primary-text-color);font-size:16px;font-weight:600;cursor:pointer;list-style:none;user-select:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--secondary-text-color);border-bottom:2px solid var(--secondary-text-color);transform:rotate(45deg);transition:transform .2s ease}details[open] summary::after{transform:rotate(225deg)}details[open] summary{border-bottom:1px solid var(--divider-color)}.section-title{display:flex;align-items:center;gap:10px}.section-title ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}.section-content{display:grid;gap:14px;padding:16px}.field,label{display:grid;min-width:0;gap:6px;color:var(--secondary-text-color);font-size:12px}input{box-sizing:border-box;width:100%;min-height:42px;padding:8px 10px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit}input::placeholder{color:var(--secondary-text-color);opacity:.65}ha-selector{display:block;width:100%}.layout-options{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--divider-color)}.health-analysis-content{display:grid;gap:14px}.health-analysis-separator{height:1px;background:var(--divider-color)}.health-fields{display:grid;gap:14px}.health-fields.disabled{opacity:.45;pointer-events:none}.health-thresholds{display:grid;gap:8px}.variation-thresholds{padding-top:12px;border-top:1px solid var(--divider-color)}.health-thresholds-title{color:var(--primary-text-color);font-size:13px;font-weight:600}.health-thresholds-grid{display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(2,minmax(86px,1fr));gap:8px 10px;align-items:end}.health-thresholds-head{color:var(--secondary-text-color);font-size:11px;font-weight:600;text-align:center}.health-metric-label{align-self:center;color:var(--primary-text-color);font-size:13px}.number-field{gap:5px}.health-thresholds-grid .number-field>span:first-child{display:none}.number-input-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px}.number-input-wrap input{min-width:0}.number-field.invalid input{border-color:var(--error-color,var(--red,#e34d59))}.number-field.invalid .field-suffix{color:var(--error-color,var(--red,#e34d59))}.threshold-validation{display:none;grid-column:2/-1;margin-top:-2px;color:var(--error-color,var(--red,#e34d59));font-size:10px;line-height:1.25}.threshold-validation.visible{display:block}.field-suffix{width:20px;color:var(--secondary-text-color);font-size:12px;text-align:left}.field-suffix.empty{visibility:hidden}.health-checks{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--divider-color)}.health-checks-title{margin-bottom:2px;color:var(--primary-text-color);font-size:13px;font-weight:600}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px}.switch-label{color:var(--primary-text-color);font-size:14px}.section-order-list{display:grid;overflow:hidden;border:1px solid var(--divider-color);border-radius:10px}.section-order-item{display:grid;background:var(--ha-card-background,var(--card-background-color));border-bottom:1px solid var(--divider-color)}.section-order-item:last-child{border-bottom:0}.section-order-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:42px;padding:2px 8px}.section-icon{--mdc-icon-size:18px;color:var(--secondary-text-color)}.section-label{min-width:0;overflow:hidden;color:var(--primary-text-color);font-size:14px;text-overflow:ellipsis;white-space:nowrap}.section-order-actions{display:flex;align-items:center;gap:0}.section-move{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;border-radius:8px;color:var(--secondary-text-color);background:transparent;cursor:pointer}.section-move ha-icon{--mdc-icon-size:18px}.section-move:not(:disabled):hover,.section-move:not(:disabled):focus-visible{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 10%,transparent)}.section-move:focus-visible{outline:1px solid var(--primary-color);outline-offset:1px}.section-move:disabled{opacity:.25;cursor:default}ha-switch{flex-shrink:0}@media(max-width:480px){.health-thresholds-grid{grid-template-columns:minmax(100px,1.25fr) repeat(2,minmax(72px,1fr));gap:7px}.number-input-wrap{gap:4px}}</style>
+			.editor{display:grid;gap:12px;padding:8px 0}details.section{overflow:hidden;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px)}summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;color:var(--primary-text-color);font-size:16px;font-weight:600;cursor:pointer;list-style:none;user-select:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--secondary-text-color);border-bottom:2px solid var(--secondary-text-color);transform:rotate(45deg);transition:transform .2s ease}details[open] summary::after{transform:rotate(225deg)}details[open] summary{border-bottom:1px solid var(--divider-color)}.section-title{display:flex;align-items:center;gap:10px}.section-title ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}.section-content{display:grid;gap:14px;padding:16px}.field,label{display:grid;min-width:0;gap:6px;color:var(--secondary-text-color);font-size:12px}select,input{box-sizing:border-box;width:100%;min-height:42px;padding:8px 10px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit}select{width:auto;min-height:32px;padding:4px 6px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit;font-size:11px}input::placeholder{color:var(--secondary-text-color);opacity:.65}ha-selector{display:block;width:100%}.layout-options{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--divider-color)}.health-analysis-content{display:grid;gap:14px}.health-analysis-separator{height:1px;background:var(--divider-color)}.health-fields{display:grid;gap:14px}.health-fields.disabled{opacity:.45;pointer-events:none}.health-thresholds{display:grid;gap:8px}.variation-thresholds{padding-top:12px;border-top:1px solid var(--divider-color)}.health-thresholds-title{color:var(--primary-text-color);font-size:13px;font-weight:600}.health-thresholds-grid{display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(2,minmax(86px,1fr));gap:8px 10px;align-items:end}.health-thresholds-head{color:var(--secondary-text-color);font-size:11px;font-weight:600;text-align:center}.health-metric-label{align-self:center;color:var(--primary-text-color);font-size:13px}.unavailable-metric-label{display:flex;align-items:center;justify-content:space-between;gap:6px}.unavailable-mode-select{width:auto;max-width:105px}.number-field{gap:5px}.health-thresholds-grid .number-field>span:first-child{display:none}.number-input-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px}.number-input-wrap input{min-width:0}.number-field.invalid input{border-color:var(--error-color,var(--red,#e34d59))}.number-field.invalid .field-suffix{color:var(--error-color,var(--red,#e34d59))}.threshold-validation{display:none;grid-column:2/-1;margin-top:-2px;color:var(--error-color,var(--red,#e34d59));font-size:10px;line-height:1.25}.threshold-validation.visible{display:block}.field-suffix{width:20px;color:var(--secondary-text-color);font-size:12px;text-align:left}.field-suffix.empty{visibility:hidden}.field-help{color:var(--secondary-text-color);font-size:11px;line-height:1.35}.health-checks{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--divider-color)}.health-checks-title{margin-bottom:2px;color:var(--primary-text-color);font-size:13px;font-weight:600}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px}.switch-label{color:var(--primary-text-color);font-size:14px}.section-order-list{display:grid;overflow:hidden;border:1px solid var(--divider-color);border-radius:10px}.section-order-item{display:grid;background:var(--ha-card-background,var(--card-background-color));border-bottom:1px solid var(--divider-color)}.section-order-item:last-child{border-bottom:0}.section-order-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:42px;padding:2px 8px}.section-icon{--mdc-icon-size:18px;color:var(--secondary-text-color)}.section-label{min-width:0;overflow:hidden;color:var(--primary-text-color);font-size:14px;text-overflow:ellipsis;white-space:nowrap}.section-order-actions{display:flex;align-items:center;gap:0}.section-move{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;border-radius:8px;color:var(--secondary-text-color);background:transparent;cursor:pointer}.section-move ha-icon{--mdc-icon-size:18px}.section-move:not(:disabled):hover,.section-move:not(:disabled):focus-visible{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 10%,transparent)}.section-move:focus-visible{outline:1px solid var(--primary-color);outline-offset:1px}.section-move:disabled{opacity:.25;cursor:default}ha-switch{flex-shrink:0}@media(max-width:480px){.health-thresholds-grid{grid-template-columns:minmax(100px,1.25fr) repeat(2,minmax(72px,1fr));gap:7px}.number-input-wrap{gap:4px}}</style>
 		<div class="editor"><details class="section">${this._sectionSummary(HaServerHealthCardEditor.SECTION_ICONS.general,this._t("editor.general"))}<div class="section-content">
 		<label>${this._t("editor.title")}<input data-config="title" type="text" placeholder="${this._escape(this._t("card.title"))}"></label>
 		<label>${this._t("editor.subtitle")}<input data-config="subtitle" type="text" placeholder="${this._escape(this._t("card.subtitle"))}"></label>
@@ -3023,8 +3071,11 @@ class HaServerHealthCardEditor extends HTMLElement {
 		<div class="health-metric-label">${this._t("labels.database")}</div>${this._numberField("health_database_warning","",{suffix:"MB",maximum:1000000})}${this._numberField("health_database_critical","",{suffix:"MB",maximum:1000000})}
 		<div class="health-metric-label">${this._t("labels.backupSizeHealth")}</div>${this._numberField("health_backup_size_warning","",{suffix:"MB",maximum:1000000})}${this._numberField("health_backup_size_critical","",{suffix:"MB",maximum:1000000})}
 		<div class="health-metric-label">${this._t("labels.availableUpdates")}</div>${this._numberField("health_updates_warning","",{maximum:10000})}${this._numberField("health_updates_critical","",{maximum:10000})}
-		<div class="health-metric-label">${this._t("labels.unavailableRatio")}</div>${this._numberField("health_unavailable_warning","",{suffix:"%",step:0.1})}${this._numberField("health_unavailable_critical","",{suffix:"%",step:0.1})}
-		</div></div>
+		<div class="health-metric-label unavailable-metric-label"><span>${this._t("labels.unavailableRatio")}</span><select class="unavailable-mode-select" data-config="health_unavailable_mode"><option value="percentage">${this._t("editor.unavailableThresholdPercentage")}</option><option value="count">${this._t("editor.unavailableThresholdCount")}</option></select></div>${this._numberField("health_unavailable_warning","",{suffix:this._config?.health_unavailable_mode === "count" ? "" : "%",step:this._config?.health_unavailable_mode === "count" ? 1 : 0.1,maximum:this._config?.health_unavailable_mode === "count" ? 1000000 : 100})}${this._numberField("health_unavailable_critical","",{suffix:this._config?.health_unavailable_mode === "count" ? "" : "%",step:this._config?.health_unavailable_mode === "count" ? 1 : 0.1,maximum:this._config?.health_unavailable_mode === "count" ? 1000000 : 100})}
+		</div>
+		<div class="field"><span>${this._t("editor.unavailableExcludedEntities")}</span><ha-selector data-config="health_unavailable_excluded_entities"></ha-selector><small class="field-help">${this._t("editor.unavailableExcludedEntitiesHelp")}</small></div>
+		<label>${this._t("editor.unavailableExcludedPatterns")}<input data-config="health_unavailable_excluded_patterns" type="text" placeholder="sensor.mower_*, binary_sensor.mower_*"><small class="field-help">${this._t("editor.unavailableExcludedPatternsHelp")}</small></label>
+		</div>
 		<div class="health-thresholds variation-thresholds"><div class="health-thresholds-title">${this._t("editor.healthVariationThresholds")}</div><div class="health-thresholds-grid">
 		<div></div><div class="health-thresholds-head">${this._t("editor.warningThreshold")}</div><div class="health-thresholds-head">${this._t("editor.criticalThreshold")}</div>
 		<div class="health-metric-label">${this._t("labels.database")}</div>${this._numberField("health_database_variation_warning","",{suffix:"%",maximum:10000,step:0.1})}${this._numberField("health_database_variation_critical","",{suffix:"%",maximum:10000,step:0.1})}
@@ -3041,27 +3092,22 @@ class HaServerHealthCardEditor extends HTMLElement {
 	_initializeSelectors() {
 		this.querySelectorAll("ha-selector[data-config]").forEach((selector) => {
 			selector.hass = this._hass;
-			const healthStatusDisplay = selector.dataset.config === "health_status_display";
-			selector.selector = {
-				select: {
-					mode: "dropdown",
-					options: healthStatusDisplay ? [
-						{ value: "always", label: this._t("editor.healthStatusAlways") },
-						{ value: "problems", label: this._t("editor.healthStatusProblems") },
-						{ value: "never", label: this._t("editor.healthStatusNever") },
-					] : [
-						{ value: "auto", label: this._t("editor.auto") },
-						{ value: "fr", label: "Français" },
-						{ value: "en", label: "English" },
-					],
-				},
-			};
+			const key = selector.dataset.config;
+			if (key === "health_unavailable_excluded_entities") selector.selector = { entity: { multiple: true } };
+			else {
+				const options = key === "health_status_display" ? [
+					{ value: "always", label: this._t("editor.healthStatusAlways") }, { value: "problems", label: this._t("editor.healthStatusProblems") }, { value: "never", label: this._t("editor.healthStatusNever") },
+				] : key === "health_unavailable_mode" ? [
+					{ value: "percentage", label: this._t("editor.unavailableThresholdPercentage") }, { value: "count", label: this._t("editor.unavailableThresholdCount") },
+				] : [ { value: "auto", label: this._t("editor.auto") }, { value: "fr", label: "Français" }, { value: "en", label: "English" } ];
+				selector.selector = { select: { mode: "dropdown", options } };
+			}
 			selector.addEventListener("value-changed", (event) => this._valueChanged(event));
 		});
 	}
 
 	_initializeInputs() {
-		this.querySelectorAll("input[data-config]").forEach((element) => {
+		this.querySelectorAll("input[data-config],select[data-config]").forEach((element) => {
 			element.addEventListener("input", (event) => this._valueChanged(event));
 		});
 	}
@@ -3079,7 +3125,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		const enabled = this._config?.health_analysis_enabled ?? HaServerHealthCardEditor.DEFAULTS.health_analysis_enabled;
 		const fields = this.querySelector(".health-fields");
 		if (fields) fields.classList.toggle("disabled", !enabled);
-		fields?.querySelectorAll("input,ha-switch").forEach((element) => { element.disabled = !enabled; });
+		fields?.querySelectorAll("input,select,ha-switch,ha-selector").forEach((element) => { element.disabled = !enabled; });
 		const statusDisplay = this.querySelector('[data-config="health_status_display"]');
 		if (statusDisplay) statusDisplay.disabled = !enabled;
 	}
@@ -3167,7 +3213,8 @@ class HaServerHealthCardEditor extends HTMLElement {
 				element.checked = value ?? HaServerHealthCardEditor.DEFAULTS[key] ?? false;
 				return;
 			}
-			if (document.activeElement !== element) element.value = value ?? "";
+			if (element.tagName === "SELECT") { element.value = value ?? HaServerHealthCardEditor.DEFAULTS[key] ?? ""; return; }
+			if (document.activeElement !== element) element.value = Array.isArray(value) ? value.join(", ") : value ?? "";
 		});
 		this._updateHealthAnalysisState();
 	}
@@ -3182,13 +3229,14 @@ class HaServerHealthCardEditor extends HTMLElement {
 		else if (target.tagName === "HA-SWITCH") value = Boolean(target.checked);
 		else if (target.type === "number") value = target.value === "" ? "" : Number(target.value);
 		else value = target.value;
+		if (key === "health_unavailable_excluded_patterns") value = String(value || "").split(",").map((pattern) => pattern.trim()).filter(Boolean);
 
 		const config = { ...this._config, [key]: value };
 		const defaultValue = HaServerHealthCardEditor.DEFAULTS[key];
 		if (value === "" || value === undefined || value === defaultValue) delete config[key];
 		const thresholdPair = this._thresholdPairFor(key);
 		if (thresholdPair && !this._validateThresholdPair(config, thresholdPair, true)) return;
-		this._emitConfig(config, key === "language");
+		this._emitConfig(config, key === "language" || key === "health_unavailable_mode");
 		if (thresholdPair) this._validateThresholdPair(config, thresholdPair, false);
 	}
 
