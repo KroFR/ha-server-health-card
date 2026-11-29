@@ -2174,31 +2174,30 @@ class HaServerHealthCard extends HTMLElement {
 		return "--";
 	}
 
-	_databaseDailyGrowth7d() {
+	_databaseSizeHistory7d() {
 		const state = this._state(this._entities.database);
 		const currentBytes = this._dataSizeToBytes(state);
+		const now = Date.now();
+		const start = now - 7 * 24 * 3600000;
 		const points = this._databaseHistory7d.points || [];
 		if (!state || !Number.isFinite(currentBytes) || !points.length) return [];
 		const unit = state.attributes?.unit_of_measurement || "B";
-		const toBytes = (point) => this._dataSizeToBytes({ state: String(point.value), attributes: { unit_of_measurement: point.unit || unit } });
-		const now = Date.now();
-		const dailyValues = [];
-		for (let daysAgo = 7; daysAgo >= 0; daysAgo -= 1) {
-			const target = now - daysAgo * 24 * 3600000;
-			let selected = points[0];
-			for (const point of points) {
-				if (point.timestamp <= target) selected = point;
-				else break;
-			}
-			const bytes = daysAgo === 0 ? currentBytes : toBytes(selected);
-			if (Number.isFinite(bytes)) dailyValues.push({ timestamp: target, bytes });
-		}
-		return dailyValues.slice(1).map((item, index) => ({ timestamp: item.timestamp, value: item.bytes - dailyValues[index].bytes }));
+		const series = points.map((point) => ({
+			timestamp: point.timestamp,
+			value: this._dataSizeToBytes({ state: String(point.value), attributes: { unit_of_measurement: point.unit || unit } }),
+		})).filter((point) => Number.isFinite(point.timestamp) && Number.isFinite(point.value) && point.timestamp >= start && point.timestamp <= now);
+		if (!series.length) return [];
+		if (series[0].timestamp > start) series.unshift({ timestamp: start, value: series[0].value });
+		const last = series[series.length - 1];
+		if (!last || now - last.timestamp > 1000) series.push({ timestamp: now, value: currentBytes });
+		else { last.timestamp = now; last.value = currentBytes; }
+		return series;
 	}
-
 	_databaseDailyGrowthGraph() {
-		const series = this._databaseDailyGrowth7d();
+		const series = this._databaseSizeHistory7d();
 		if (series.length < 2) return { path: "", area: "" };
+		const start = Date.now() - 7 * 24 * 3600000;
+		const end = Date.now();
 		const values = series.map((point) => point.value);
 		const minimum = Math.min(...values);
 		const maximum = Math.max(...values);
@@ -2208,7 +2207,7 @@ class HaServerHealthCard extends HTMLElement {
 		const scaleMax = maximum + padding;
 		const scaleRange = Math.max(scaleMax - scaleMin, 1);
 		const path = series.map((point, index) => {
-			const x = series.length === 1 ? 120 : index / (series.length - 1) * 120;
+			const x = ((point.timestamp - start) / (end - start)) * 120;
 			const y = 25 - Math.min(Math.max((point.value - scaleMin) / scaleRange, 0), 1) * 22;
 			return `${index ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
 		}).join(" ");
