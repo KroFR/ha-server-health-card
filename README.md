@@ -1,6 +1,6 @@
 [![HACS Default](https://img.shields.io/badge/HACS-Default-green.svg)](https://hacs.xyz/)
 [![GitHub Release](https://img.shields.io/github/v/release/KroFR/ha-server-health-card)](https://github.com/KroFR/ha-server-health-card/releases)
-[![Home Assistant](https://img.shields.io/badge/Home_Assistant-2024.11+-blue)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home_Assistant-2025.1+-blue)](https://www.home-assistant.io/)
 [![HACS Validation](https://github.com/KroFR/ha-server-health-card/actions/workflows/hacs.yaml/badge.svg)](https://github.com/KroFR/ha-server-health-card/actions/workflows/hacs.yaml)
 [![License](https://img.shields.io/github/license/KroFR/ha-server-health-card)](https://github.com/KroFR/ha-server-health-card/blob/main/LICENSE)
 
@@ -12,7 +12,7 @@ HA Server Health Card automatically discovers supported entities, displays 24-ho
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-| <img width="502" height="790" alt="image" src="https://github.com/user-attachments/assets/add42086-abd0-4311-a0ef-7bd548b6563c" /> | <img width="504" height="791" alt="image" src="https://github.com/user-attachments/assets/fe0e56a5-6d31-48b5-9c02-b9cb24cd4108" /> |
+| <img width="452" height="728" alt="image" src="https://github.com/user-attachments/assets/61af5484-521c-48a9-898b-c61e89dc7711" /> | <img width="454" height="731" alt="image" src="https://github.com/user-attachments/assets/e6bd536c-8fcc-4c0e-8bbc-1231830e5880" /> |
 
 ## ✨ Features
 
@@ -29,8 +29,9 @@ HA Server Health Card automatically discovers supported entities, displays 24-ho
 
 - Home Assistant 2025.1 or newer recommended
 - [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) is recommended for CPU, memory, disk, uptime, IP address, network, and storage metrics
-- The card works for both administrator and non-administrator users. The Containers & Apps section requires an administrator account because it relies on the Home Assistant Supervisor API.
-- Backup entities are required for backup summary tiles. Destination details use Home Assistant Backup Manager data when available
+- The [Uptime integration](https://www.home-assistant.io/integrations/uptime/) is required to display the Home Assistant container uptime
+- The card works for both administrator and non-administrator users. The Containers & Apps section requires an administrator account because it relies on the Home Assistant Supervisor API
+- Backup entities are required for backup summary tiles. Backup destinations and detailed Backup Manager data require an administrator account
 - Update entities are required for update information
 
 If System Monitor is unavailable or a sensor is disabled, the affected tile displays **Not available** or **Non disponible**.
@@ -114,13 +115,13 @@ section_order:
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `show_home_assistant` | boolean | `true` | Shows Home Assistant versions, components, and entity statistics. |
-| `show_system` | boolean | `true` | Shows CPU, memory, disk, database, IPv4, and uptime. |
+| `show_system` | boolean | `true` | Shows host CPU, memory, disk, IPv4, and uptime, plus Home Assistant Core and Supervisor CPU/RAM metrics when available. |
 | `show_network` | boolean | `true` | Shows detected network interfaces and throughput. |
 | `show_storage` | boolean | `true` | Shows detected storage volumes and usage. |
 | `show_database` | boolean | `true` | Shows Recorder status, backlog, database size, and seven-day growth. |
-| `show_containers_apps` | boolean | `true` | Shows Supervisor system containers and Apps for administrator u
+| `show_containers_apps` | boolean | `true` | Shows Supervisor system containers and Apps for administrator users. |
 | `show_updates` | boolean | `true` | Shows available update entities. |
-| `show_backups` | boolean | `true` | Shows backup status, size, dates, schedule, and per-destination details. |
+| `show_backups` | boolean | `true` | Shows backup status, size, dates, and schedule. Per-destination details require an administrator account. |
 
 Sections can be reordered in the visual editor. When no user preference exists, all sections start collapsed.
 
@@ -218,19 +219,19 @@ The Home Assistant section displays platform and registry information.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-| <img width="503" height="255" alt="image" src="https://github.com/user-attachments/assets/ff7dcbbc-d89b-4d54-9864-f785ed8b5fba" /> | <img width="507" height="259" alt="image" src="https://github.com/user-attachments/assets/b3498155-7f58-42e5-bf4c-b6dcc4e5de07" /> |
+| <img width="452" height="253" alt="image" src="https://github.com/user-attachments/assets/431b5e53-96d1-4135-a230-6c135abe8f19" /> | <img width="452" height="252" alt="image" src="https://github.com/user-attachments/assets/4e2521a7-1384-41c7-8b31-d2bc987c8672" /> |
 
 Unavailable-entity Health analysis waits for Home Assistant registry data before calculating the ratio. This avoids temporary alerts during dashboard loading.
 
 ## 🖥️ System
 
-The System section displays CPU, memory and disk usage, IPv4 address, Home Assistant database size, and uptime.
+The System section displays host CPU, memory and disk usage, IPv4 address, and uptime. When Recorder statistics are available, it also displays CPU and RAM usage for Home Assistant Core and Supervisor.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-| <img width="503" height="156" alt="image" src="https://github.com/user-attachments/assets/3f2e0d03-1ad3-424a-83ae-ff72eebb4587" /> | <img width="506" height="158" alt="image" src="https://github.com/user-attachments/assets/b3b1a46f-688a-49f0-9911-0b57ae33cd71" /> |
+| <img width="453" height="319" alt="image" src="https://github.com/user-attachments/assets/e5481af2-a337-4521-960e-d9e491b783c0" /> | <img width="454" height="322" alt="image" src="https://github.com/user-attachments/assets/488b5e44-2dee-4bd4-acff-d24824c9e269" /> |
 
-CPU, memory, disk, and database tiles use 24-hour history when available. The Database tile displays its size change over the last 24 hours, and the absolute percentage variation can trigger Health Warning or Critical alerts.
+CPU, memory, and disk tiles use 24-hour history when available. Home Assistant Core and Supervisor CPU/RAM tiles use Recorder statistics.
 
 ## 🌐 Network
 
@@ -268,9 +269,9 @@ The Containers & Apps section monitors Home Assistant Supervisor system containe
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-|  <img width="505" height="279" alt="image" src="https://github.com/user-attachments/assets/f53f82b3-eaae-4f5d-bd2c-fd03a4d96a41" />  |  <img width="505" height="280" alt="image" src="https://github.com/user-attachments/assets/f6573969-deb3-4028-98ed-ac2a7bfec2ab" />  |
+| <img width="453" height="379" alt="image" src="https://github.com/user-attachments/assets/fe51d429-1b8a-4ce7-866a-76aa936e25cd" /> | <img width="455" height="380" alt="image" src="https://github.com/user-attachments/assets/c951a51c-e5e4-4311-963c-abfecd220315" /> |
 
-Each row displays the container or App name, version, runtime status, CPU usage, RAM usage, and container size.
+Each row displays the container or App name, version, runtime status, CPU usage, RAM usage, and update availability when applicable.
 
 ## 📥 Updates
 
@@ -278,19 +279,19 @@ The Updates section lists update entities that currently report an available upd
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-| <img width="503" height="417" alt="image" src="https://github.com/user-attachments/assets/6e666a42-ea09-4f5c-8ee0-c3832dce037b" /> | <img width="503" height="414" alt="image" src="https://github.com/user-attachments/assets/2a86bf77-2ccd-4908-a6f8-37fdac69ce1e" /> |
+| <img width="453" height="385" alt="image" src="https://github.com/user-attachments/assets/0e3c0f76-77c2-47d2-a1a8-a23134ad939e" /> | <img width="454" height="386" alt="image" src="https://github.com/user-attachments/assets/4bc54c4f-a5a6-4d7a-8614-4cbca978e988" /> |
 
 Available updates are grouped into Home Assistant, Marketplace, Firmware, Apps, and Others. Empty groups are hidden, each visible group shows its item count, and a dedicated **All updates are installed** message is displayed when no updates remain. The total number of available updates can participate in global Health analysis.
 
 ## 🗄️ Backups
 
-The Backups section displays backup status, latest backup details, size variation, the next scheduled backup, and a summary for each destination reported by Home Assistant Backup Manager.
+The Backups section displays backup status, latest backup details, size variation, and the next scheduled backup. For administrator accounts, it also displays Backup Manager destinations and the detailed backup history.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-| <img width="502" height="434" alt="image" src="https://github.com/user-attachments/assets/fde7df05-16f3-499f-9c48-304365e19ab5" /> | <img width="506" height="427" alt="image" src="https://github.com/user-attachments/assets/20893087-ccc7-4208-a69b-515a03af9d8e" /> |
+| <img width="453" height="393" alt="image" src="https://github.com/user-attachments/assets/868e2316-14bd-4cb7-a358-4cee054c283e" /> | <img width="453" height="392" alt="image" src="https://github.com/user-attachments/assets/b889e871-262c-47a8-b0f4-20519d64beab" /> |
 
-For each detected destination, the card displays the Home Assistant-provided name, number of available backups, latest backup date, latest backup size, and current success or failure state. Destinations can include **Local**, network storage, cloud storage, and third-party backup agents such as **Google Drive**.
+For each detected destination available to an administrator account, the card displays the Home Assistant-provided name, number of available backups, latest backup date, latest backup size, and current success or failure state. Destinations can include **Local**, network storage, cloud storage, and third-party backup agents such as **Google Drive**.
 
 ## 🛠️ Troubleshooting
 
