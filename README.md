@@ -17,6 +17,7 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 ## ✨ Features
 
 - Global server health status with configurable visibility and Warning and Critical thresholds
+- Percentage or numeric thresholds for unavailable entities, with individual and wildcard exclusions
 - Monitor Home Assistant, CPU, memory, disk, database, network, and storage
 - Monitor Supervisor system containers and Apps with runtime status, version, CPU, and memory usage
 - Track categorized updates, backup status, and backup destinations
@@ -220,13 +221,37 @@ All numeric Health options accept zero or positive values. Percentage thresholds
 | `health_database_variation_critical` | number | `50` | `%` | Critical threshold for the absolute database-size change over the last 24 hours. |
 | `health_backup_variation_warning` | number | `25` | `%` | Warning threshold for the absolute size change from the previous successful backup. |
 | `health_backup_variation_critical` | number | `50` | `%` | Critical threshold for the absolute size change from the previous successful backup. |
-| `health_unavailable_warning` | number | `5` | `%` | Warning threshold for unavailable entities divided by total entities. |
-| `health_unavailable_critical` | number | `15` | `%` | Critical threshold for unavailable entities divided by total entities. |
+| `health_unavailable_mode` | string | `percentage` | — | Threshold mode for unavailable entities: `percentage` or `count`. |
+| `health_unavailable_warning` | number | `5` | `%` or entities | Warning threshold. In `percentage` mode, the value is a percentage. In `count` mode, the value is an entity count. |
+| `health_unavailable_critical` | number | `15` | `%` or entities | Critical threshold. In `percentage` mode, the value is a percentage. In `count` mode, the value is an entity count. |
+| `health_unavailable_excluded_entities` | list | `[]` | entity IDs | Entity IDs ignored by the unavailable count, percentage, and Health analysis. |
+| `health_unavailable_excluded_patterns` | list | `[]` | wildcard patterns | Wildcard patterns ignored by the unavailable count, percentage, and Health analysis, for example `sensor.mower_*`. |
 | `health_updates_warning` | number | `10` | updates | Available-update Warning threshold. |
 | `health_updates_critical` | number | `20` | updates | Available-update Critical threshold. |
 | `health_check_core_update` | boolean | `true` | — | Adds a Warning issue when a Home Assistant Core update is available. |
 | `health_check_os_update` | boolean | `true` | — | Adds a Warning issue when a Home Assistant OS update is available. |
 | `health_check_backup` | boolean | `true` | — | Adds a Warning issue when the latest backup status indicates a failure. |
+
+Unavailable-entity thresholds support two modes:
+
+- `percentage`: evaluates unavailable entities as a percentage of monitored entities.
+- `count`: evaluates the number of unavailable entities directly.
+
+Excluded entities are removed from both the unavailable count and the total used for the percentage calculation. You can exclude specific entity IDs or use wildcard patterns. The `*` character matches any sequence of characters.
+
+```yaml
+type: custom:ha-server-health-card
+health_unavailable_mode: count
+health_unavailable_warning: 100
+health_unavailable_critical: 200
+health_unavailable_excluded_entities:
+  - sensor.robot_mower_battery
+health_unavailable_excluded_patterns:
+  - sensor.mower_*
+  - binary_sensor.mower_*
+```
+
+The **Excluded** counter appears in the Entities summary only when at least one known entity matches an exclusion. Wildcard exclusions are cached to keep rendering responsive on large Home Assistant installations.
 
 Warning is reached when the measured value is greater than or equal to the Warning threshold. Critical takes priority when the Critical threshold is reached.
 
@@ -281,7 +306,8 @@ Select the Health bar to display the detected issues. Its open or closed state i
 | Backup size | 1500 MB | 3000 MB |
 | Database size variation (24 h) | ±25% | ±50% |
 | Backup size variation | ±25% | ±50% |
-| Unavailable entities | 5% | 15% |
+| Unavailable entities (`percentage`) | 5% | 15% |
+| Unavailable entities (`count`) | 5 entities | 15 entities |
 | Available updates | 10 | 20 |
 
 Additional checks are enabled by default for:
@@ -298,7 +324,9 @@ The Home Assistant section displays platform and registry information.
 | ----------- | ---------- |
 | <img width="452" height="253" alt="image" src="https://github.com/user-attachments/assets/431b5e53-96d1-4135-a230-6c135abe8f19" /> | <img width="452" height="252" alt="image" src="https://github.com/user-attachments/assets/4e2521a7-1384-41c7-8b31-d2bc987c8672" /> |
 
-Unavailable-entity Health analysis waits for Home Assistant registry data before calculating the ratio. This avoids temporary alerts during dashboard loading.
+Unavailable-entity Health analysis waits for Home Assistant registry data before evaluating the configured percentage or count threshold. This avoids temporary alerts during dashboard loading.
+
+The Entities summary displays the effective number of unavailable entities after exclusions. When exclusions match known entities, an **Excluded** counter is added automatically. The counter is hidden when its value is `0`.
 
 ## 🖥️ System
 
@@ -338,7 +366,7 @@ The Database section provides detailed information about Home Assistant Recorder
 | ----------- | ---------- |
 | <img width="502" height="160" alt="image" src="https://github.com/user-attachments/assets/9217c2b7-ef9d-4c35-92c3-dc92550499d3" /> | <img width="505" height="158" alt="image" src="https://github.com/user-attachments/assets/3564c16d-6c74-4980-963d-3a567f036179" /> |
 
-It displays the Recorder status, database size, pending backlog, and database growth over the last seven days. Database size history is also used to track variations and identify unusual growth.
+It displays the Recorder status, database size, pending backlog, and total database growth over the last seven days. Database size history is also used to track variations and identify unusual growth.
 
 ## 🐳 Containers & Apps
 
@@ -440,6 +468,14 @@ For each detected destination available to an administrator account, the card di
 ### Unavailable entities briefly show no Health issue
 
 The card waits for registry counts before evaluating unavailable entities. This is intentional and prevents inconsistent alerts while Home Assistant data is loading.
+
+### Unavailable-entity exclusions are not reflected
+
+- Confirm that excluded entity IDs still exist in Home Assistant.
+- Separate wildcard patterns with commas in the visual editor, or use a YAML list.
+- Use patterns such as `sensor.mower_*`; `*` matches any sequence of characters.
+- The **Excluded** counter includes known entities matched by individual exclusions or wildcard patterns.
+- The counter remains hidden when no known entity matches an exclusion.
 
 ## 🔒 Runtime safeguards
 
