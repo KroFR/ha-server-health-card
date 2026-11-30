@@ -398,7 +398,11 @@ const TRANSLATIONS = {
 	},
 };
 
+/* ---------------------------------------------------------------------- */
+/* Shared utilities                                                       */
+/* ---------------------------------------------------------------------- */
 function resolveLanguage(hass, configuredLanguage = "auto") {
+
 	if (configuredLanguage !== "auto" && TRANSLATIONS[configuredLanguage]) return configuredLanguage;
 	const language = String(hass?.locale?.language || hass?.language || "en")
 		.toLowerCase()
@@ -433,12 +437,14 @@ function normalizeUnavailablePatterns(value) {
 }
 
 function buildGraphPath(series, start, end, options = {}) {
+
 	if (!Array.isArray(series) || series.length < 2 || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return { path: "", area: "" };
 	const width = options.width ?? 120;
 	const height = options.height ?? 26;
 	const plotHeight = options.plotHeight ?? 22;
 	const baseline = options.baseline ?? 25;
 	const values = series.map((point) => Number(point.value)).filter(Number.isFinite);
+
 	if (values.length < 2) return { path: "", area: "" };
 	const minimum = Math.min(...values);
 	const maximum = Math.max(...values);
@@ -507,6 +513,7 @@ const DEFAULT_CONFIG = {
 /*  Main card                                                             */
 /* ---------------------------------------------------------------------- */
 class HaServerHealthCard extends HTMLElement {
+
 	constructor() {
 		super();
 		this.attachShadow({ mode: "open" });
@@ -869,14 +876,13 @@ class HaServerHealthCard extends HTMLElement {
 		const template = this._t(direction === "future" ? "labels.inHours" : "labels.hoursAgo");
 		return template.replace("{hours}", new Intl.NumberFormat(this._language()).format(hours));
 	}
+
 	_backupDateTile(icon, label, entityId, direction) {
 		const date = this._formatDate(entityId);
 		const relative = this._formatRelativeHours(entityId, direction);
 		const attributes = entityId ? ` role="button" tabindex="0" data-more-info="${this._escape(entityId)}"` : "";
 		return `<div class="version-tile system-info-tile backup-date-tile"${attributes}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong>${this._escape(date)}</strong>${relative ? `<em>(${this._escape(relative)})</em>` : ""}</span></div>`;
 	}
-
-
 
 	_availableUpdates() {
 		if (!this._hass?.states) {
@@ -1673,6 +1679,7 @@ class HaServerHealthCard extends HTMLElement {
 			if (currentPath && freshPath) currentPath.setAttribute("d", freshPath.getAttribute("d") || "");
 		}
 	}
+
 	_updateSystemInfoValues() {
 		const coreUptime = this._discoverEntitiesFromRegistry().coreUptime;
 		const values = new Map([
@@ -1686,6 +1693,7 @@ class HaServerHealthCard extends HTMLElement {
 			if (target && next != null && target.textContent !== String(next)) target.textContent = String(next);
 		});
 	}
+
 	_updateLiveMetrics() {
 		this.shadowRoot.querySelectorAll(".mini-graph[data-metric-entity]").forEach((element) => this._updateMiniGraphElement(element));
 		this._updateSystemInfoValues();
@@ -2394,7 +2402,6 @@ class HaServerHealthCard extends HTMLElement {
 		return { category: "others", icon: "mdi:package-up", label: this._t("labels.updateGroupOthers") };
 	}
 
-
 	async _loadSignedPictureUrl(path, refreshIds = ["updates"]) {
 		if (!path || this._signedPictureUrls.has(path) || this._signedPictureLoading.has(path)) return;
 
@@ -2613,12 +2620,12 @@ class HaServerHealthCard extends HTMLElement {
 		return this._renderSection("backups", "mdi:backup-restore", this._t("sections.backups"), `<div class="backup-grid"><div class="version-tile system-info-tile backup-state"${this._entities.backupStatus ? ` role="button" tabindex="0" data-more-info="${this._escape(this._entities.backupStatus)}"` : ""}><ha-icon icon="mdi:database-check"></ha-icon><span><small>${this._t("labels.backupStatus")}</small><strong>${this._escape(this._formatEntity(this._entities.backupStatus))}</strong></span></div>${sizeTile}${this._backupDateTile("mdi:history", this._t("labels.lastBackup"), this._entities.lastBackup, "past")}${this._backupDateTile("mdi:calendar-clock", this._t("labels.nextBackup"), this._entities.nextBackup, "future")}</div>${this._renderBackupLocations()}${this._renderBackupDetails()}`, this._sectionSummary("backups"));
 	}
 
-
 	_navigate(path) {
 		if (!path || typeof path !== "string") return;
 		history.pushState(null, "", path);
 		window.dispatchEvent(new CustomEvent("location-changed"));
 	}
+
 	_navigateBackup(path) {
 		if (!path || typeof path !== "string") return;
 		window.location.assign(path);
@@ -2961,7 +2968,7 @@ class HaServerHealthCard extends HTMLElement {
 			.backup-details-list { display:grid; border-top:1px solid var(--divider-color); } .backup-details-list[hidden] { display:none; }
 			.backup-detail-row { display:grid; grid-template-columns:34px minmax(0,1fr) auto; align-items:center; gap:9px; min-width:0; padding:8px 10px; border-bottom:1px solid var(--divider-color); } .backup-detail-row.is-clickable { cursor:pointer; } .backup-detail-row.is-clickable:hover,.backup-detail-row.is-clickable:focus-visible { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .backup-detail-row.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:-1px; } .backup-detail-row:last-child { border-bottom:0; } .backup-detail-row > ha-icon { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; color:var(--secondary-text-color); background:color-mix(in srgb,var(--secondary-text-color) 12%,transparent); --mdc-icon-size:17px; } .backup-detail-row.failed > ha-icon { color:var(--red); }
 			.backup-detail-main { min-width:0; } .backup-detail-main strong,.backup-detail-main small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .backup-detail-main strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.2; } .backup-detail-main small { margin-top:2px; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.2; } .backup-detail-main .backup-detail-failure { color:var(--red); font-weight:var(--sh-weight-medium); white-space:normal; } .backup-detail-destination.failed { color:var(--red); } .backup-detail-size { padding:2px 6px; border-radius:999px; color:var(--primary-text-color); background:color-mix(in srgb,var(--secondary-text-color) 18%,transparent); font-size:10px; font-weight:600; white-space:nowrap; }
-			@media (max-width:600px) { .container-row { grid-template-columns:34px minmax(0,1fr) auto; grid-template-areas:"icon main status" "icon stats stats"; gap:4px 7px; } .container-status { align-self:start; margin-top:0; } .container-stats { margin-top:2px; text-align:left; } .container-stats strong { text-align:left; } }  
+			@media (max-width:600px) { .container-row { grid-template-columns:34px minmax(0,1fr) auto; grid-template-areas:"icon main status" "icon stats stats"; gap:4px 7px; } .container-status { align-self:start; margin-top:0; } .container-stats { margin-top:2px; text-align:left; } .container-stats strong { text-align:left; } }
 			@media (max-width:420px) { .section-summary { max-width:48vw; } .update-meta { flex-wrap:wrap; gap:2px 8px; } .update-version { flex-basis:100%; } }
 			@media (max-width:350px) { .hero-row { grid-template-columns:38px minmax(0,1fr); } .resource-grid,.version-grid,.system-info-grid,.info-grid,.traffic-grid,.health-grid,.backup-grid,.database-grid { grid-template-columns:1fr; } }
 		`;
@@ -2972,6 +2979,7 @@ class HaServerHealthCard extends HTMLElement {
 /* ---------------------------------------------------------------------- */
 /*  Visual editor                                                         */
 /* ---------------------------------------------------------------------- */
+
 class HaServerHealthCardEditor extends HTMLElement {
 	static SECTION_ICONS = {
 		general: "mdi:cog-outline",
@@ -3013,6 +3021,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 			this._updateValues();
 		}
 	}
+
 	disconnectedCallback() {
 		this._commitAllFieldDrafts();
 	}
@@ -3028,9 +3037,11 @@ class HaServerHealthCardEditor extends HTMLElement {
 	_sectionSummary(icon, title) {
 		return `<summary><span class="section-title"><ha-icon icon="${this._escape(icon)}"></ha-icon>${this._escape(title)}</span></summary>`;
 	}
+
 	_switchRow(key, label) {
 		return `<div class="switch-row"><span class="switch-label">${this._escape(label)}</span><ha-switch data-config="${this._escape(key)}"></ha-switch></div>`;
 	}
+
 	_numberField(key, label, options = {}) {
 		const defaultValue = HaServerHealthCardEditor.DEFAULTS[key];
 		const minimum = Number.isFinite(Number(options.minimum)) ? Number(options.minimum) : 0;
@@ -3102,7 +3113,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		<div class="health-metric-label">${this._t("labels.availableUpdates")}</div>${this._numberField("health_updates_warning","",{maximum:10000})}${this._numberField("health_updates_critical","",{maximum:10000})}
 		<div class="health-metric-label unavailable-metric-label"><span>${this._t("labels.unavailableRatio")}</span><select class="unavailable-mode-select" data-config="health_unavailable_mode"><option value="percentage">${this._t("editor.unavailableThresholdPercentage")}</option><option value="count">${this._t("editor.unavailableThresholdCount")}</option></select></div>${this._numberField("health_unavailable_warning","",{suffix:this._config?.health_unavailable_mode === "count" ? "" : "%",step:this._config?.health_unavailable_mode === "count" ? 1 : 0.1,maximum:this._config?.health_unavailable_mode === "count" ? 1000000 : 100})}${this._numberField("health_unavailable_critical","",{suffix:this._config?.health_unavailable_mode === "count" ? "" : "%",step:this._config?.health_unavailable_mode === "count" ? 1 : 0.1,maximum:this._config?.health_unavailable_mode === "count" ? 1000000 : 100})}
 		</div>
-		
+
 		<div class="exclusion-panel" data-exclusion-panel>
 			<button type="button" class="exclusion-panel-head" data-toggle-exclusions aria-expanded="false"><ha-icon class="exclusion-title-icon" icon="mdi:filter-minus-outline"></ha-icon><strong>${this._t("editor.unavailableEntitiesExclusions")}</strong><span class="exclusion-summary-badge" data-exclusion-summary></span><ha-icon class="exclusion-chevron" icon="mdi:chevron-down"></ha-icon></button>
 			<div class="exclusion-panel-body">
@@ -3111,7 +3122,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 				<label class="exclusion-pattern-field"><span class="exclusion-subsection-title">${this._t("editor.wildcardPatterns")}</span><div class="wildcard-chip-editor" data-wildcard-chip-editor><div class="wildcard-chip-list" data-wildcard-chips></div><input class="wildcard-chip-input" data-wildcard-input type="text" placeholder="${this._escape(this._t("editor.addWildcardPattern"))}"></div><small class="wildcard-pattern-error" data-wildcard-pattern-error></small><small class="field-help">${this._t("editor.unavailableExcludedPatternsHelp")}</small></label>
 			</div>
 		</div>
-		
+
 		</div>
 		<div class="health-thresholds variation-thresholds"><div class="health-thresholds-title">${this._t("editor.healthVariationThresholds")}</div><div class="health-thresholds-grid">
 		<div></div><div class="health-thresholds-head">${this._t("editor.warningThreshold")}</div><div class="health-thresholds-head">${this._t("editor.criticalThreshold")}</div>
@@ -3238,6 +3249,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 	}
 
 	_initializeWildcardChips() { const input=this.querySelector("[data-wildcard-input]");if(!input)return;input.addEventListener("keydown",(e)=>{if(e.key!=="Enter"&&e.key!==",")return;e.preventDefault();this._commitWildcardChipInput(input);});input.addEventListener("blur",()=>this._commitWildcardChipInput(input));this._renderWildcardChips(); }
+
 	_initializeSwitches() {
 		this.querySelectorAll("ha-switch[data-config]").forEach((element) => {
 			element.addEventListener("change", (event) => {
