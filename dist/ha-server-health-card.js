@@ -411,6 +411,51 @@ function translate(language, path) {
 	return String(readPath(TRANSLATIONS[language]) ?? readPath(TRANSLATIONS.en) ?? path);
 }
 
+function escapeHtml(value) {
+	return String(value ?? "").replace(/[&<>'"]/g, (character) => ({
+		"&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;",
+	})[character]);
+}
+
+function safeToken(value, allowed, fallback = "") {
+	const token = String(value ?? "");
+	return allowed.includes(token) ? token : fallback;
+}
+
+const MAX_UNAVAILABLE_PATTERNS = 100;
+const MAX_UNAVAILABLE_PATTERN_LENGTH = 128;
+
+function normalizeUnavailablePatterns(value) {
+	return [...new Set((Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [])
+		.map((pattern) => String(pattern || "").trim().toLowerCase())
+		.filter((pattern) => pattern.includes("*") && pattern.length <= MAX_UNAVAILABLE_PATTERN_LENGTH))]
+		.slice(0, MAX_UNAVAILABLE_PATTERNS);
+}
+
+function buildGraphPath(series, start, end, options = {}) {
+	if (!Array.isArray(series) || series.length < 2 || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return { path: "", area: "" };
+	const width = options.width ?? 120;
+	const height = options.height ?? 26;
+	const plotHeight = options.plotHeight ?? 22;
+	const baseline = options.baseline ?? 25;
+	const values = series.map((point) => Number(point.value)).filter(Number.isFinite);
+	if (values.length < 2) return { path: "", area: "" };
+	const minimum = Math.min(...values);
+	const maximum = Math.max(...values);
+	const floor = options.minimumRange ?? 0.000001;
+	const range = Math.max(maximum - minimum, Math.max(Math.abs(minimum), Math.abs(maximum)) * 0.05, floor);
+	const padding = range * 0.1;
+	const scaleMin = minimum - padding;
+	const scaleRange = Math.max(maximum + padding - scaleMin, floor);
+	const path = series.map((point, index) => {
+		const x = ((point.timestamp - start) / (end - start)) * width;
+		const normalized = (point.value - scaleMin) / scaleRange;
+		const y = baseline - Math.min(Math.max(normalized, 0), 1) * plotHeight;
+		return `${index ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+	}).join(" ");
+	return { path, area: `${path} L${width},${height} L0,${height} Z` };
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Default configuration                                                     */
 /* -------------------------------------------------------------------------- */
@@ -828,7 +873,7 @@ class HaServerHealthCard extends HTMLElement {
 		const date = this._formatDate(entityId);
 		const relative = this._formatRelativeHours(entityId, direction);
 		const attributes = entityId ? ` role="button" tabindex="0" data-more-info="${this._escape(entityId)}"` : "";
-		return `<div class="version-tile system-info-tile backup-date-tile"${attributes}><ha-icon icon="${icon}"></ha-icon><span><small>${label}</small><strong>${this._escape(date)}</strong>${relative ? `<em>(${this._escape(relative)})</em>` : ""}</span></div>`;
+		return `<div class="version-tile system-info-tile backup-date-tile"${attributes}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong>${this._escape(date)}</strong>${relative ? `<em>(${this._escape(relative)})</em>` : ""}</span></div>`;
 	}
 
 
@@ -850,10 +895,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_unavailableExclusionPatterns() {
-		const value = this._config?.health_unavailable_excluded_patterns;
-		return (Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [])
-			.map((pattern) => String(pattern || "").trim().toLowerCase())
-			.filter(Boolean);
+		return normalizeUnavailablePatterns(this._config?.health_unavailable_excluded_patterns);
 	}
 
 	_compileUnavailableExclusionPatterns(patterns = this._unavailableExclusionPatterns()) {
@@ -1593,12 +1635,12 @@ class HaServerHealthCard extends HTMLElement {
 
 	_healthDetailsMarkup(health = this._health()) {
 		if (!health.issues.length) return "";
-		return `<div class="health-details ${health.level}" data-health-details${this._healthDetailsOpen ? "" : " hidden"}>${health.issues.map((issue) => `<div class="health-issue ${issue.level}"><i></i><span>${this._escape(issue.label)}</span><strong>${this._escape(issue.value)}</strong></div>`).join("")}</div>`;
+		return `<div class="health-details ${safeToken(health.level, ["healthy", "warning", "critical"], "healthy")}" data-health-details${this._healthDetailsOpen ? "" : " hidden"}>${health.issues.map((issue) => `<div class="health-issue ${safeToken(issue.level, ["warning", "critical"])}"><i></i><span>${this._escape(issue.label)}</span><strong>${this._escape(issue.value)}</strong></div>`).join("")}</div>`;
 	}
 
 	_healthPanelMarkup(health = this._health()) {
 		const open = this._healthDetailsOpen && health.issues.length > 0;
-		return `<div class="health-panel ${health.level}${open ? " expanded" : ""}"><button type="button" class="health-status ${health.level}" data-toggle-health aria-expanded="${String(open)}"><span class="health-status-main"><i></i><strong>${health.label}</strong></span><span class="health-status-count">${health.issues.length ? `${health.issues.length} ${this._t("labels.issues")}` : this._t("card.noIssues")}</span>${health.issues.length ? `<ha-icon icon="mdi:chevron-${open ? "up" : "down"}"></ha-icon>` : ""}</button>${this._healthDetailsMarkup(health)}</div>`;
+		return `<div class="health-panel ${safeToken(health.level, ["healthy", "warning", "critical"], "healthy")}${open ? " expanded" : ""}"><button type="button" class="health-status ${safeToken(health.level, ["healthy", "warning", "critical"], "healthy")}" data-toggle-health aria-expanded="${String(open)}"><span class="health-status-main"><i></i><strong>${this._escape(health.label)}</strong></span><span class="health-status-count">${health.issues.length ? `${health.issues.length} ${this._escape(this._t("labels.issues"))}` : this._escape(this._t("card.noIssues"))}</span>${health.issues.length ? `<ha-icon icon="mdi:chevron-${open ? "up" : "down"}"></ha-icon>` : ""}</button>${this._healthDetailsMarkup(health)}</div>`;
 	}
 
 	_updateMiniGraphElement(element) {
@@ -1857,15 +1899,17 @@ class HaServerHealthCard extends HTMLElement {
 		this._captureSectionSignatures();
 	}
 
-	_renderSection(id, icon, title, content, badge = "") {
-		const collapsed = this._collapsed.has(id);
+	_renderSection(id, icon, title, contentHtml, badgeHtml = "") {
+		const sectionId = safeToken(id, ["home-assistant", "system", "network", "storage", "database", "containers-apps", "updates", "backups"]);
+		if (!sectionId) return "";
+		const collapsed = this._collapsed.has(sectionId);
 		return `
-			<section class="section ${collapsed ? "collapsed" : ""}" data-section-id="${id}">
-				<button type="button" class="section-head" data-toggle-section="${id}" aria-expanded="${!collapsed}">
-					<span class="section-title"><ha-icon icon="${icon}"></ha-icon>${title}</span>
-					<span class="section-side">${badge}<ha-icon icon="mdi:chevron-${collapsed ? "down" : "up"}"></ha-icon></span>
+			<section class="section ${collapsed ? "collapsed" : ""}" data-section-id="${sectionId}">
+				<button type="button" class="section-head" data-toggle-section="${sectionId}" aria-expanded="${String(!collapsed)}">
+					<span class="section-title"><ha-icon icon="${this._escape(icon)}"></ha-icon>${this._escape(title)}</span>
+					<span class="section-side">${badgeHtml}<ha-icon icon="mdi:chevron-${collapsed ? "down" : "up"}"></ha-icon></span>
 				</button>
-				<div class="section-body">${content}</div>
+				<div class="section-body">${contentHtml}</div>
 			</section>
 		`;
 	}
@@ -1910,7 +1954,7 @@ class HaServerHealthCard extends HTMLElement {
 		const canNavigateConfiguration = this._hass?.user?.is_admin === true;
 		const renderStats = (stats) => stats.map(([value, label, level, path, detail = ""]) => {
 			const navigation = canNavigateConfiguration && path ? ` data-navigate="${this._escape(path)}"` : "";
-			return `<button type="button" class="instance-stat ${level} ${navigation ? "is-clickable" : "is-static"}"${navigation} title="${this._escape(label)}"><strong>${value ?? "--"}</strong><small>${label}</small>${detail ? `<em class="instance-stat-detail">${this._escape(detail)}</em>` : ""}</button>`;
+			return `<button type="button" class="instance-stat ${safeToken(level, ["", "warning", "critical"])} ${navigation ? "is-clickable" : "is-static"}"${navigation} title="${this._escape(label)}"><strong>${this._escape(value ?? "--")}</strong><small>${this._escape(label)}</small>${detail ? `<em class="instance-stat-detail">${this._escape(detail)}</em>` : ""}</button>`;
 		}).join("");
 		return this._renderSection("home-assistant", "mdi:home-assistant", this._t("sections.systemVersions"), `
 			<div class="version-grid">
@@ -1986,9 +2030,6 @@ class HaServerHealthCard extends HTMLElement {
 		);
 	}
 
-	_systemInfoTile(icon, label, value, entityId) {
-		return `<button type="button" class="version-tile system-info-tile" data-info-entity="${this._escape(entityId || "")}"${entityId ? ` data-more-info="${this._escape(entityId)}"` : ""}><ha-icon icon="${icon}"></ha-icon><span><small>${label}</small><strong data-role="info-value">${this._escape(String(value))}</strong></span></button>`;
-	}
 	_optionalIntegrationTile(icon, label, value, entityId, path, tooltip) {
 		const available = this._isValidEntityId(entityId) && this._state(entityId);
 		const interaction = available
@@ -2005,7 +2046,7 @@ class HaServerHealthCard extends HTMLElement {
 		const status = updateAvailable
 			? `${this._t("labels.updateAvailable")}: ${latest}`
 			: this._t("labels.upToDate");
-		return `<button type="button" class="version-tile ${updateAvailable ? "has-update" : "is-current"}"${entityId ? ` data-more-info="${this._escape(entityId)}"` : ""}><ha-icon icon="${icon}"></ha-icon><span><small>${label}</small><strong>${this._escape(installed)}</strong><em>${this._escape(status)}</em></span></button>`;
+		return `<button type="button" class="version-tile ${updateAvailable ? "has-update" : "is-current"}"${entityId ? ` data-more-info="${this._escape(entityId)}"` : ""}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong>${this._escape(installed)}</strong><em>${this._escape(status)}</em></span></button>`;
 	}
 
 	_isValidEntityId(entityId) {
@@ -2147,28 +2188,14 @@ class HaServerHealthCard extends HTMLElement {
 				last.value = raw;
 			}
 		}
-		const values = history.map((point) => point.value);
-		const minimum = values.length ? Math.min(...values) : 0;
-		const maximum = values.length ? Math.max(...values) : 1;
-		const range = Math.max(maximum - minimum, Math.abs(maximum) * 0.05, 0.000001);
-		const padding = range * 0.1;
-		const scaleMin = minimum - padding;
-		const scaleMax = maximum + padding;
-		const scaleRange = Math.max(scaleMax - scaleMin, 0.000001);
-		const path = history.length > 1 ? history.map((point, index) => {
-			const x = ((point.timestamp - start) / (end - start)) * 120;
-			const normalized = (point.value - scaleMin) / scaleRange;
-			const y = 25 - Math.min(Math.max(normalized, 0), 1) * 22;
-			return `${index ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
-		}).join(" ") : "";
-		const area = path ? `${path} L120,26 L0,26 Z` : "";
+		const { path, area } = buildGraphPath(history, start, end);
 		const missing = !entityId || !state;
 		const interaction = !missing
 			? ` data-more-info="${this._escape(entityId)}"`
 			: options.missingNavigate
 				? ` data-navigate="${this._escape(options.missingNavigate)}" title="${this._escape(options.missingTooltip || "")}" aria-label="${this._escape(`${label}: ${this._t("common.notAvailable")}. ${options.missingTooltip || ""}`)}"`
 				: "";
-		return `<button type="button" class="mini-graph ${options.tone || "blue"} ${healthLevel} ${missing && options.missingNavigate ? "is-missing" : ""}" data-metric-entity="${this._escape(entityId || "")}" data-metric-options="${this._escape(JSON.stringify(options))}"${interaction}>${path ? `<svg viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true"><path class="mini-area" d="${area}"></path><path class="mini-line" d="${path}"></path></svg>` : `<svg viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true"><path class="mini-area" d=""></path><path class="mini-line" d=""></path></svg>`}<ha-icon icon="${icon}"></ha-icon><span><small>${label}</small><strong data-role="metric-value">${shown}${Number.isFinite(raw) && unit ? ` ${this._escape(unit)}` : ""}</strong>${variation ? `<small class="metric-variation"${variationTooltip ? ` title="${this._escape(variationTooltip)}"` : ""}>${this._escape(variation)}</small>` : ""}</span></button>`;
+		return `<button type="button" class="mini-graph ${safeToken(options.tone, ["blue", "purple", "dusty-pink", "orange", "green"], "blue")} ${safeToken(healthLevel, ["", "warning", "critical"])} ${missing && options.missingNavigate ? "is-missing" : ""}" data-metric-entity="${this._escape(entityId || "")}" data-metric-options="${this._escape(JSON.stringify(options))}"${interaction}>${path ? `<svg viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true"><path class="mini-area" d="${this._escape(area)}"></path><path class="mini-line" d="${this._escape(path)}"></path></svg>` : `<svg viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true"><path class="mini-area" d=""></path><path class="mini-line" d=""></path></svg>`}<ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong data-role="metric-value">${shown}${Number.isFinite(raw) && unit ? ` ${this._escape(unit)}` : ""}</strong>${variation ? `<small class="metric-variation"${variationTooltip ? ` title="${this._escape(variationTooltip)}"` : ""}>${this._escape(variation)}</small>` : ""}</span></button>`;
 	}
 
 	_dataSizeToBytes(state) {
@@ -2270,25 +2297,12 @@ class HaServerHealthCard extends HTMLElement {
 		else { last.timestamp = now; last.value = currentBytes; }
 		return series;
 	}
+
 	_databaseDailyGrowthGraph() {
 		const series = this._databaseSizeHistory7d();
-		if (series.length < 2) return { path: "", area: "" };
-		const start = Date.now() - 7 * 24 * 3600000;
 		const end = Date.now();
-		const values = series.map((point) => point.value);
-		const minimum = Math.min(...values);
-		const maximum = Math.max(...values);
-		const range = Math.max(maximum - minimum, Math.max(Math.abs(minimum), Math.abs(maximum)) * 0.05, 1);
-		const padding = range * 0.1;
-		const scaleMin = minimum - padding;
-		const scaleMax = maximum + padding;
-		const scaleRange = Math.max(scaleMax - scaleMin, 1);
-		const path = series.map((point, index) => {
-			const x = ((point.timestamp - start) / (end - start)) * 120;
-			const y = 25 - Math.min(Math.max((point.value - scaleMin) / scaleRange, 0), 1) * 22;
-			return `${index ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
-		}).join(" ");
-		return { path, area: `${path} L120,26 L0,26 Z` };
+		const start = end - 7 * 24 * 3600000;
+		return buildGraphPath(series, start, end, { minimumRange: 1 });
 	}
 
 	_renderDatabase() {
@@ -2515,14 +2529,6 @@ class HaServerHealthCard extends HTMLElement {
 		if (!Number.isFinite(deltaBytes)) return "";
 		const sign = variation.delta > 0 ? "+" : variation.delta < 0 ? "−" : "±";
 		return `${sign}${this._formatBytes(deltaBytes)}`;
-	}
-
-	_backupSizeVariationTooltip(entityId) {
-		const variation = this._backupSizeHistory;
-		if (variation.key !== this._backupSizeHistoryKey(entityId) || !Number.isFinite(variation.percent)) return "";
-		const sign = variation.percent > 0 ? "+" : variation.percent < 0 ? "−" : "±";
-		const percent = new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(Math.abs(variation.percent));
-		return this._t("labels.backupSizeChange").replace("{percent}", `${sign}${percent}`);
 	}
 
 	_backupRelativeDate(value) {
@@ -2861,13 +2867,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._containersAppsRefreshTimer = null;
 	}
 
-	_escape(value) {
-	return String(value)
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;")
-		.replaceAll('"', "&quot;")
-		.replaceAll("'", "&#039;");
+	_escape(value) { return escapeHtml(value);
 	}
 
 	_styles() {
@@ -3026,20 +3026,19 @@ class HaServerHealthCardEditor extends HTMLElement {
 	}
 
 	_sectionSummary(icon, title) {
-		return `<summary><span class="section-title"><ha-icon icon="${icon}"></ha-icon>${title}</span></summary>`;
+		return `<summary><span class="section-title"><ha-icon icon="${this._escape(icon)}"></ha-icon>${this._escape(title)}</span></summary>`;
 	}
-
 	_switchRow(key, label) {
-		return `<div class="switch-row"><span class="switch-label">${label}</span><ha-switch data-config="${key}"></ha-switch></div>`;
+		return `<div class="switch-row"><span class="switch-label">${this._escape(label)}</span><ha-switch data-config="${this._escape(key)}"></ha-switch></div>`;
 	}
-
 	_numberField(key, label, options = {}) {
 		const defaultValue = HaServerHealthCardEditor.DEFAULTS[key];
-		const minimum = options.minimum ?? 0;
-		const maximum = options.maximum ?? 100;
-		const step = options.step ?? 1;
-		const suffix = `<span class="field-suffix${options.suffix ? "" : " empty"}">${options.suffix || "%"}</span>`;
-		return `<label class="number-field"><span>${label}</span><span class="number-input-wrap"><input data-config="${key}" type="number" min="${minimum}" max="${maximum}" step="${step}" placeholder="${defaultValue}">${suffix}</span></label>`;
+		const minimum = Number.isFinite(Number(options.minimum)) ? Number(options.minimum) : 0;
+		const maximum = Number.isFinite(Number(options.maximum)) ? Number(options.maximum) : 100;
+		const step = Number.isFinite(Number(options.step)) ? Number(options.step) : 1;
+		const suffixText = options.suffix || "%";
+		const suffix = `<span class="field-suffix${options.suffix ? "" : " empty"}">${this._escape(suffixText)}</span>`;
+		return `<label class="number-field"><span>${this._escape(label)}</span><span class="number-input-wrap"><input data-config="${this._escape(key)}" type="number" min="${minimum}" max="${maximum}" step="${step}" placeholder="${this._escape(defaultValue)}">${suffix}</span></label>`;
 	}
 
 	_getSectionDefinitions() {
@@ -3064,15 +3063,15 @@ class HaServerHealthCardEditor extends HTMLElement {
 		return order.map((key, index) => {
 			const section = byKey.get(key);
 			return `
-				<div class="section-order-item" data-section-key="${key}">
+				<div class="section-order-item" data-section-key="${this._escape(key)}">
 					<div class="section-order-row">
-						<ha-icon class="section-icon" icon="${section.icon}"></ha-icon>
-						<span class="section-label">${section.label}</span>
+						<ha-icon class="section-icon" icon="${this._escape(section.icon)}"></ha-icon>
+						<span class="section-label">${this._escape(section.label)}</span>
 						<div class="section-order-actions">
-							<button type="button" class="section-move" data-section-move="up" title="${this._t("editor.moveUp")}" aria-label="${this._t("editor.moveUp")}"${index === 0 ? " disabled" : ""}><ha-icon icon="mdi:chevron-up"></ha-icon></button>
-							<button type="button" class="section-move" data-section-move="down" title="${this._t("editor.moveDown")}" aria-label="${this._t("editor.moveDown")}"${index === order.length - 1 ? " disabled" : ""}><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+							<button type="button" class="section-move" data-section-move="up" title="${this._escape(this._t("editor.moveUp"))}" aria-label="${this._escape(this._t("editor.moveUp"))}"${index === 0 ? " disabled" : ""}><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+							<button type="button" class="section-move" data-section-move="down" title="${this._escape(this._t("editor.moveDown"))}" aria-label="${this._escape(this._t("editor.moveDown"))}"${index === order.length - 1 ? " disabled" : ""}><ha-icon icon="mdi:chevron-down"></ha-icon></button>
 						</div>
-						<ha-switch data-config="${section.visibility}"></ha-switch>
+						<ha-switch data-config="${this._escape(section.visibility)}"></ha-switch>
 					</div>
 				</div>
 			`;
@@ -3208,21 +3207,23 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this._updateUnavailableExclusionsSummary();
 	}
 
-	_wildcardPatterns(config = this._config) { const raw=config?.health_unavailable_excluded_patterns; return (Array.isArray(raw)?raw:typeof raw==="string"?raw.split(","):[]).map((p)=>String(p||"").trim()).filter((pattern) => Boolean(pattern) && pattern.includes("*")); }
+	_wildcardPatterns(config = this._config) {
+		return normalizeUnavailablePatterns(config?.health_unavailable_excluded_patterns);
+	}
 
 	_renderWildcardChips() { const c=this.querySelector("[data-wildcard-chips]"); if(!c)return; c.replaceChildren(...this._wildcardPatterns().map((p)=>{ const chip=document.createElement("span");chip.className="wildcard-chip";const text=document.createElement("span");text.textContent=p;chip.append(text);const b=document.createElement("button");b.type="button";b.dataset.removeWildcard=p;b.title=this._t("editor.removeWildcardPattern").replace("{pattern}",p);b.setAttribute("aria-label",b.title);b.innerHTML='<ha-icon icon="mdi:close"></ha-icon>';chip.append(b);return chip;})); c.querySelectorAll("[data-remove-wildcard]").forEach((b)=>b.addEventListener("click",()=>{const patterns=this._wildcardPatterns().filter((p)=>p!==b.dataset.removeWildcard);this._emitConfig({...this._config,health_unavailable_excluded_patterns:patterns});this._renderWildcardChips();this._updateUnavailableExclusionsSummary();})); }
 
 	_commitWildcardChipInput(input) {
 		const values = String(input?.value || "").split(",").map((pattern) => pattern.trim()).filter(Boolean);
 		if (!values.length) { this._setWildcardPatternError(""); return; }
-		const invalid = values.find((pattern) => !pattern.includes("*"));
-		if (invalid) {
+		const invalid = values.find((pattern) => !pattern.includes("*") || pattern.length > MAX_UNAVAILABLE_PATTERN_LENGTH);
+		const patterns = normalizeUnavailablePatterns([...this._wildcardPatterns(), ...values]);
+		if (invalid || patterns.length > MAX_UNAVAILABLE_PATTERNS || this._wildcardPatterns().length + values.length > MAX_UNAVAILABLE_PATTERNS) {
 			this._setWildcardPatternError(this._t("editor.invalidWildcardPattern"));
 			input?.focus();
 			return;
 		}
 		this._setWildcardPatternError("");
-		const patterns = [...new Set([...this._wildcardPatterns(), ...values])];
 		input.value = "";
 		this._emitConfig({ ...this._config, health_unavailable_excluded_patterns: patterns });
 		this._renderWildcardChips();
@@ -3320,9 +3321,6 @@ class HaServerHealthCardEditor extends HTMLElement {
 		}
 		return valid;
 	}
-	_validateAllThresholds(config = this._config, showMessage = true) {
-		return this._healthThresholdPairs().every((pair) => this._validateThresholdPair(config, pair, showMessage));
-	}
 
 	_updateValues() {
 		if (!this._rendered || !this._config) return;
@@ -3392,14 +3390,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this._updateValues();
 	}
 
-	_escape(value) {
-		return String(value ?? "").replace(/[&<>'"]/g, (character) => ({
-			"&": "&amp;",
-			"<": "&lt;",
-			">": "&gt;",
-			"'": "&#39;",
-			'"': "&quot;",
-		})[character]);
+	_escape(value) { return escapeHtml(value);
 	}
 }
 
