@@ -1807,10 +1807,14 @@ class HaServerHealthCard extends HTMLElement {
 	_sectionSummary(id) {
 		if (id === "home-assistant") {
 			const coreState = this._state(this._entities.haCoreUpdate);
+			const core = this._hass?.config?.version || coreState?.attributes?.installed_version || "--";
+			const coreSummary = this._summaryItem("Core", core, coreState?.state === "on" ? "warning" : "");
+			if (!this._hasSupervisor()) {
+				return `<span class="section-summary" data-section-summary="${id}">${coreSummary}</span>`;
+			}
 			const osState = this._state(this._entities.haOsUpdate);
-			const core = coreState?.attributes?.installed_version || "--";
 			const os = osState?.attributes?.installed_version || "--";
-			return `<span class="section-summary" data-section-summary="${id}">${this._summaryItem("Core", core, coreState?.state === "on" ? "warning" : "")}${this._summaryItem("OS", os, osState?.state === "on" ? "warning" : "")}</span>`;
+			return `<span class="section-summary" data-section-summary="${id}">${coreSummary}${this._summaryItem("OS", os, osState?.state === "on" ? "warning" : "")}</span>`;
 		}
 		if (id === "system") {
 			return `<span class="section-summary" data-section-summary="${id}">${[["CPU", "cpu"], [this._t("labels.memory"), "memory"], [this._t("labels.disk"), "disk"]].map(([label, key]) => {
@@ -1944,6 +1948,10 @@ class HaServerHealthCard extends HTMLElement {
 		return "";
 	}
 
+	_hasSupervisor() {
+		return this._hass?.config?.components?.includes("hassio") === true;
+	}
+
 	_renderHomeAssistant(counts = this._instanceCounts()) {
 		const unavailableStats = this._unavailableEntityStats(counts);
 		const configurationStats = [
@@ -1966,9 +1974,9 @@ class HaServerHealthCard extends HTMLElement {
 		}).join("");
 		return this._renderSection("home-assistant", "mdi:home-assistant", this._t("sections.systemVersions"), `
 			<div class="version-grid">
-				${this._versionTile("mdi:home-assistant", this._t("labels.haCore"), this._entities.haCoreUpdate)}
-				${this._versionTile("mdi:shield-home", this._t("labels.supervisor"), this._entities.supervisorUpdate)}
-				${this._versionTile("mdi:harddisk", this._t("labels.haOs"), this._entities.haOsUpdate)}
+				${this._versionTile("mdi:home-assistant", this._t("labels.haCore"), this._entities.haCoreUpdate, this._hass?.config?.version)}
+				${this._hasSupervisor() ? this._versionTile("mdi:shield-home", this._t("labels.supervisor"), this._entities.supervisorUpdate) : ""}
+				${this._hasSupervisor() ? this._versionTile("mdi:harddisk", this._t("labels.haOs"), this._entities.haOsUpdate) : ""}
 			</div>
 			<div class="instance-group">
 				<div class="instance-group-title">${this._t("labels.configuration")}</div>
@@ -2046,9 +2054,9 @@ class HaServerHealthCard extends HTMLElement {
 		return `<button type="button" class="version-tile system-info-tile optional-integration-tile ${available ? "" : "is-missing"}" data-info-entity="${this._escape(entityId || "")}"${interaction}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong data-role="info-value">${this._escape(available ? String(value) : this._t("common.notAvailable"))}</strong></span></button>`;
 	}
 
-	_versionTile(icon, label, entityId) {
+	_versionTile(icon, label, entityId, installedFallback = null) {
 		const state = this._state(entityId);
-		const installed = state?.attributes?.installed_version || "--";
+		const installed = installedFallback || state?.attributes?.installed_version || "--";
 		const latest = state?.attributes?.latest_version || "--";
 		const updateAvailable = state?.state === "on";
 		const status = updateAvailable
