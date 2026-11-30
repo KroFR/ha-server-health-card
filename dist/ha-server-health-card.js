@@ -6,7 +6,7 @@
  * License: MIT
  */
 
-const CARD_VERSION = "2026.11.7";
+const CARD_VERSION = "2026.11.7-1";
 
 /* ---------------------------------------------------------------------- */
 /*  Languages                                                             */
@@ -3221,21 +3221,46 @@ class HaServerHealthCardEditor extends HTMLElement {
 	_wildcardPatterns(config = this._config) {
 		return normalizeUnavailablePatterns(config?.health_unavailable_excluded_patterns);
 	}
-
-	_renderWildcardChips() { const c=this.querySelector("[data-wildcard-chips]"); if(!c)return; c.replaceChildren(...this._wildcardPatterns().map((p)=>{ const chip=document.createElement("span");chip.className="wildcard-chip";const text=document.createElement("span");text.textContent=p;chip.append(text);const b=document.createElement("button");b.type="button";b.dataset.removeWildcard=p;b.title=this._t("editor.removeWildcardPattern").replace("{pattern}",p);b.setAttribute("aria-label",b.title);b.innerHTML='<ha-icon icon="mdi:close"></ha-icon>';chip.append(b);return chip;})); c.querySelectorAll("[data-remove-wildcard]").forEach((b)=>b.addEventListener("click",()=>{const patterns=this._wildcardPatterns().filter((p)=>p!==b.dataset.removeWildcard);this._emitConfig({...this._config,health_unavailable_excluded_patterns:patterns});this._renderWildcardChips();this._updateUnavailableExclusionsSummary();})); }
-
-	_commitWildcardChipInput(input) {
-		const values = String(input?.value || "").split(",").map((pattern) => pattern.trim()).filter(Boolean);
+	_renderWildcardChips() {
+		const container = this.querySelector("[data-wildcard-chips]");
+		if (!container) return;
+		container.replaceChildren(...this._wildcardPatterns().map((pattern) => {
+			const chip = document.createElement("span");
+			chip.className = "wildcard-chip";
+			const text = document.createElement("span");
+			text.textContent = pattern;
+			chip.append(text);
+			const button = document.createElement("button");
+			button.type = "button";
+			button.dataset.removeWildcard = pattern;
+			button.title = this._t("editor.removeWildcardPattern").replace("{pattern}", pattern);
+			button.setAttribute("aria-label", button.title);
+			button.innerHTML = '<ha-icon icon="mdi:close"></ha-icon>';
+			chip.append(button);
+			return chip;
+		}));
+		container.querySelectorAll("[data-remove-wildcard]").forEach((button) => {
+			button.addEventListener("click", () => {
+				const patterns = this._wildcardPatterns().filter((pattern) => pattern !== button.dataset.removeWildcard);
+				this._emitConfig({ ...this._config, health_unavailable_excluded_patterns: patterns });
+				this._renderWildcardChips();
+				this._updateUnavailableExclusionsSummary();
+			});
+		});
+	}
+	_commitWildcardValue(rawValue, input = null) {
+		const values = String(rawValue || "").split(",").map((pattern) => pattern.trim()).filter(Boolean);
 		if (!values.length) { this._setWildcardPatternError(""); return; }
 		const invalid = values.find((pattern) => !pattern.includes("*") || pattern.length > MAX_UNAVAILABLE_PATTERN_LENGTH);
-		const patterns = normalizeUnavailablePatterns([...this._wildcardPatterns(), ...values]);
-		if (invalid || patterns.length > MAX_UNAVAILABLE_PATTERNS || this._wildcardPatterns().length + values.length > MAX_UNAVAILABLE_PATTERNS) {
+		const existingPatterns = this._wildcardPatterns();
+		const patterns = normalizeUnavailablePatterns([...existingPatterns, ...values]);
+		if (invalid || existingPatterns.length + values.length > MAX_UNAVAILABLE_PATTERNS) {
 			this._setWildcardPatternError(this._t("editor.invalidWildcardPattern"));
 			input?.focus();
 			return;
 		}
 		this._setWildcardPatternError("");
-		input.value = "";
+		if (input) input.value = "";
 		this._emitConfig({ ...this._config, health_unavailable_excluded_patterns: patterns });
 		this._renderWildcardChips();
 		this._updateUnavailableExclusionsSummary();
@@ -3248,7 +3273,21 @@ class HaServerHealthCardEditor extends HTMLElement {
 		if (error) { error.textContent = message; error.classList.toggle("visible", Boolean(message)); }
 	}
 
-	_initializeWildcardChips() { const input=this.querySelector("[data-wildcard-input]");if(!input)return;input.addEventListener("keydown",(e)=>{if(e.key!=="Enter"&&e.key!==",")return;e.preventDefault();this._commitWildcardChipInput(input);});input.addEventListener("blur",()=>this._commitWildcardChipInput(input));this._renderWildcardChips(); }
+	_initializeWildcardChips() {
+		const input = this.querySelector("[data-wildcard-input]");
+		if (!input) return;
+		input.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter" && event.key !== ",") return;
+			event.preventDefault();
+			this._commitWildcardValue(input.value, input);
+		});
+		input.addEventListener("blur", () => {
+			const pendingValue = input.value;
+			if (!pendingValue.trim()) return;
+			setTimeout(() => this._commitWildcardValue(pendingValue, input.isConnected ? input : null), 0);
+		});
+		this._renderWildcardChips();
+	}
 
 	_initializeSwitches() {
 		this.querySelectorAll("ha-switch[data-config]").forEach((element) => {
