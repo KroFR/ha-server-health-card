@@ -166,9 +166,23 @@ const TRANSLATIONS = {
 		unavailableThresholdPercentage: "%",
 		unavailableThresholdCount: "Count",
 		unavailableExcludedEntities: "Excluded unavailable entities",
+		unavailableExclusions: "Unavailable exclusions",
+		unavailableEntitiesExclusions: "Unavailable entities exclusions",
+		unavailableExclusionsHelp: "Excluded entities are ignored when calculating the Unavailable entities health status.",
+		unavailableExclusionsCountSingular: "{count} exclusion",
+		unavailableExclusionsCountPlural: "{count} exclusions",
+		unavailableExclusionsSummary: "{entities} entities · {patterns} patterns",
+		unavailableExclusionEntitySingular: "{count} entity",
+		unavailableExclusionEntityPlural: "{count} entities",
+		unavailableExclusionPatternSingular: "{count} pattern",
+		unavailableExclusionPatternPlural: "{count} patterns",
+		specificExcludedEntities: "Specific entities",
+		wildcardPatterns: "Wildcard patterns",
 		unavailableExcludedEntitiesHelp: "Excluded entities are ignored in both the unavailable count and percentage.",
 		unavailableExcludedPatterns: "Excluded entity patterns",
 		unavailableExcludedPatternsHelp: "Comma-separated wildcard patterns. Example: sensor.mower_*, binary_sensor.mower_*",
+		addWildcardPattern: "Add pattern...",
+		removeWildcardPattern: "Remove {pattern}",
 		updatesThreshold: "Available updates threshold",
 		platformChecks: "Additional checks",
 		checkHaCoreUpdate: "Alert when an HA Core update is available",
@@ -352,9 +366,23 @@ const TRANSLATIONS = {
 		unavailableThresholdPercentage: "%",
 		unavailableThresholdCount: "Nombre",
 		unavailableExcludedEntities: "Entités indisponibles exclues",
+		unavailableExclusions: "Exclusions des entités indisponibles",
+		unavailableEntitiesExclusions: "Exclusions des entités indisponibles",
+		unavailableExclusionsHelp: "Les entités exclues sont ignorées lors du calcul de l’état de santé des entités indisponibles.",
+		unavailableExclusionsCountSingular: "{count} exclusion",
+		unavailableExclusionsCountPlural: "{count} exclusions",
+		unavailableExclusionsSummary: "{entities} entités · {patterns} motifs",
+		unavailableExclusionEntitySingular: "{count} entité",
+		unavailableExclusionEntityPlural: "{count} entités",
+		unavailableExclusionPatternSingular: "{count} motif",
+		unavailableExclusionPatternPlural: "{count} motifs",
+		specificExcludedEntities: "Entités spécifiques",
+		wildcardPatterns: "Motifs wildcard",
 		unavailableExcludedEntitiesHelp: "Les entités exclues sont ignorées dans le nombre et le pourcentage d’entités indisponibles.",
 		unavailableExcludedPatterns: "Motifs d’entités exclues",
 		unavailableExcludedPatternsHelp: "Motifs wildcard séparés par des virgules. Exemple : sensor.mower_*, binary_sensor.mower_*",
+		addWildcardPattern: "Ajouter un motif...",
+		removeWildcardPattern: "Supprimer {pattern}",
 		updatesThreshold: "Seuil de mises à jour disponibles",
 		platformChecks: "Contrôles supplémentaires",
 		checkHaCoreUpdate: "Alerter si une mise à jour HA Core est disponible",
@@ -2973,6 +3001,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		super();
 		this._rendered = false;
 		this._fieldDrafts = new Map();
+		this._unavailableExclusionsOpen = false;
 	}
 
 	setConfig(config) {
@@ -3069,7 +3098,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 	_render() {
 		if (!this._config) return;
 		this.innerHTML=`<style>
-			.editor{display:grid;gap:12px;padding:8px 0}details.section{overflow:hidden;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px)}summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;color:var(--primary-text-color);font-size:16px;font-weight:600;cursor:pointer;list-style:none;user-select:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--secondary-text-color);border-bottom:2px solid var(--secondary-text-color);transform:rotate(45deg);transition:transform .2s ease}details[open] summary::after{transform:rotate(225deg)}details[open] summary{border-bottom:1px solid var(--divider-color)}.section-title{display:flex;align-items:center;gap:10px}.section-title ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}.section-content{display:grid;gap:14px;padding:16px}.field,label{display:grid;min-width:0;gap:6px;color:var(--secondary-text-color);font-size:12px}select,input{box-sizing:border-box;width:100%;min-height:42px;padding:8px 10px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit}select{width:auto;min-height:32px;padding:4px 6px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit;font-size:11px}input::placeholder{color:var(--secondary-text-color);opacity:.65}ha-selector{display:block;width:100%}.layout-options{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--divider-color)}.health-analysis-content{display:grid;gap:14px}.health-analysis-separator{height:1px;background:var(--divider-color)}.health-fields{display:grid;gap:14px}.health-fields.disabled{opacity:.45;pointer-events:none}.health-thresholds{display:grid;gap:8px}.variation-thresholds{padding-top:12px;border-top:1px solid var(--divider-color)}.health-thresholds-title{color:var(--primary-text-color);font-size:13px;font-weight:600}.health-thresholds-grid{display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(2,minmax(86px,1fr));gap:8px 10px;align-items:end}.health-thresholds-head{color:var(--secondary-text-color);font-size:11px;font-weight:600;text-align:center}.health-metric-label{align-self:center;color:var(--primary-text-color);font-size:13px}.unavailable-metric-label{display:flex;align-items:center;justify-content:space-between;gap:6px}.unavailable-mode-select{width:auto;max-width:105px}.number-field{gap:5px}.health-thresholds-grid .number-field>span:first-child{display:none}.number-input-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px}.number-input-wrap input{min-width:0}.number-field.invalid input{border-color:var(--error-color,var(--red,#e34d59))}.number-field.invalid .field-suffix{color:var(--error-color,var(--red,#e34d59))}.threshold-validation{display:none;grid-column:2/-1;margin-top:-2px;color:var(--error-color,var(--red,#e34d59));font-size:10px;line-height:1.25}.threshold-validation.visible{display:block}.field-suffix{width:20px;color:var(--secondary-text-color);font-size:12px;text-align:left}.field-suffix.empty{visibility:hidden}.field-help{color:var(--secondary-text-color);font-size:11px;line-height:1.35}.health-checks{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--divider-color)}.health-checks-title{margin-bottom:2px;color:var(--primary-text-color);font-size:13px;font-weight:600}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px}.switch-label{color:var(--primary-text-color);font-size:14px}.section-order-list{display:grid;overflow:hidden;border:1px solid var(--divider-color);border-radius:10px}.section-order-item{display:grid;background:var(--ha-card-background,var(--card-background-color));border-bottom:1px solid var(--divider-color)}.section-order-item:last-child{border-bottom:0}.section-order-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:42px;padding:2px 8px}.section-icon{--mdc-icon-size:18px;color:var(--secondary-text-color)}.section-label{min-width:0;overflow:hidden;color:var(--primary-text-color);font-size:14px;text-overflow:ellipsis;white-space:nowrap}.section-order-actions{display:flex;align-items:center;gap:0}.section-move{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;border-radius:8px;color:var(--secondary-text-color);background:transparent;cursor:pointer}.section-move ha-icon{--mdc-icon-size:18px}.section-move:not(:disabled):hover,.section-move:not(:disabled):focus-visible{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 10%,transparent)}.section-move:focus-visible{outline:1px solid var(--primary-color);outline-offset:1px}.section-move:disabled{opacity:.25;cursor:default}ha-switch{flex-shrink:0}@media(max-width:480px){.health-thresholds-grid{grid-template-columns:minmax(100px,1.25fr) repeat(2,minmax(72px,1fr));gap:7px}.number-input-wrap{gap:4px}}</style>
+			.editor{display:grid;gap:12px;padding:8px 0}details.section{overflow:hidden;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px)}summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;color:var(--primary-text-color);font-size:16px;font-weight:600;cursor:pointer;list-style:none;user-select:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--secondary-text-color);border-bottom:2px solid var(--secondary-text-color);transform:rotate(45deg)}details[open] summary::after{transform:rotate(225deg)}details[open] summary{border-bottom:1px solid var(--divider-color)}.section-title{display:flex;align-items:center;gap:10px}.section-title ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}.section-content{display:grid;gap:14px;padding:16px}.field,label{display:grid;min-width:0;gap:6px;color:var(--secondary-text-color);font-size:12px}select,input{box-sizing:border-box;width:100%;min-height:42px;padding:8px 10px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit}select{width:auto;min-height:32px;padding:4px 6px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit;font-size:11px}input::placeholder{color:var(--secondary-text-color);opacity:.65}ha-selector{display:block;width:100%;min-height:42px}.layout-options{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--divider-color)}.health-analysis-content{display:grid;gap:14px}.health-analysis-separator{height:1px;background:var(--divider-color)}.health-fields{display:grid;gap:14px}.health-fields.disabled{opacity:.45;pointer-events:none}.health-thresholds{display:grid;gap:8px}.variation-thresholds{padding-top:12px;border-top:1px solid var(--divider-color)}.health-thresholds-title{color:var(--primary-text-color);font-size:13px;font-weight:600}.health-thresholds-grid{display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(2,minmax(86px,1fr));gap:8px 10px;align-items:end}.health-thresholds-head{color:var(--secondary-text-color);font-size:11px;font-weight:600;text-align:center}.health-metric-label{align-self:center;color:var(--primary-text-color);font-size:13px}.unavailable-metric-label{display:flex;align-items:center;justify-content:space-between;gap:6px}.unavailable-mode-select{width:auto;max-width:105px}.number-field{gap:5px}.health-thresholds-grid .number-field>span:first-child{display:none}.number-input-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px}.number-input-wrap input{min-width:0}.number-field.invalid input{border-color:var(--error-color,var(--red,#e34d59))}.number-field.invalid .field-suffix{color:var(--error-color,var(--red,#e34d59))}.threshold-validation{display:none;grid-column:2/-1;margin-top:-2px;color:var(--error-color,var(--red,#e34d59));font-size:10px;line-height:1.25}.threshold-validation.visible{display:block}.field-suffix{width:20px;color:var(--secondary-text-color);font-size:12px;text-align:left}.field-suffix.empty{visibility:hidden}.field-help{color:var(--secondary-text-color);font-size:11px;line-height:1.35}.health-checks{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--divider-color)}.health-checks-title{margin-bottom:2px;color:var(--primary-text-color);font-size:13px;font-weight:600}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px}.switch-label{color:var(--primary-text-color);font-size:14px}.section-order-list{display:grid;overflow:hidden;border:1px solid var(--divider-color);border-radius:10px}.section-order-item{display:grid;background:var(--ha-card-background,var(--card-background-color));border-bottom:1px solid var(--divider-color)}.section-order-item:last-child{border-bottom:0}.section-order-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:42px;padding:2px 8px}.section-icon{--mdc-icon-size:18px;color:var(--secondary-text-color)}.section-label{min-width:0;overflow:hidden;color:var(--primary-text-color);font-size:14px;text-overflow:ellipsis;white-space:nowrap}.section-order-actions{display:flex;align-items:center;gap:0}.section-move{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;border-radius:8px;color:var(--secondary-text-color);background:transparent;cursor:pointer}.section-move ha-icon{--mdc-icon-size:18px}.section-move:not(:disabled):hover,.section-move:not(:disabled):focus-visible{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 10%,transparent)}.section-move:focus-visible{outline:1px solid var(--primary-color);outline-offset:1px}.section-move:disabled{opacity:.25;cursor:default}ha-switch{flex-shrink:0}@media(max-width:480px){.health-thresholds-grid{grid-template-columns:minmax(100px,1.25fr) repeat(2,minmax(72px,1fr));gap:7px}.number-input-wrap{gap:4px}}.exclusion-panel{position:relative;overflow:hidden;margin:3px 0 8px 14px;border:1px solid color-mix(in srgb,var(--primary-color) 28%,var(--divider-color));border-radius:10px;background:color-mix(in srgb,var(--secondary-background-color,var(--secondary-background-color,#f5f5f5)) 72%,transparent)}.exclusion-context-help{margin:0;padding:0 0 2px;color:var(--secondary-text-color);font-size:11px;line-height:1.35}.exclusion-panel-head{display:grid;grid-template-columns:18px minmax(0,1fr) auto 18px;align-items:center;gap:8px;width:100%;min-height:42px;padding:8px 10px 8px 9px;border:0;color:var(--primary-text-color);background:transparent;font:inherit;text-align:left;cursor:pointer}.exclusion-panel-head .exclusion-title-icon{--mdc-icon-size:17px;color:var(--primary-color)}.exclusion-panel-head strong{overflow:hidden;font-size:12px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.exclusion-panel-head .exclusion-summary-badge{display:inline-flex;align-items:center;min-height:20px;padding:1px 7px;border-radius:999px;color:var(--secondary-text-color);background:color-mix(in srgb,var(--secondary-text-color) 12%,transparent);font-size:10px;font-weight:600;white-space:nowrap}.exclusion-panel-head .exclusion-chevron{--mdc-icon-size:17px;color:var(--secondary-text-color)}.exclusion-panel-body{display:grid;gap:10px;padding:10px 10px 11px 12px;border-top:1px solid color-mix(in srgb,var(--primary-color) 18%,var(--divider-color))}.exclusion-panel:not(.open) .exclusion-panel-body{display:none}.exclusion-subsection{display:grid;gap:6px}.exclusion-subsection-title{color:var(--secondary-text-color);font-size:11px;font-weight:600}.exclusion-entity-selector{display:block;max-height:310px;overflow:auto;overscroll-behavior:contain}.exclusion-entity-selector ha-selector{display:block}.exclusion-pattern-field input{min-height:38px}.wildcard-chip-editor{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-height:140px;overflow:auto;padding:7px;border:1px solid var(--divider-color);border-radius:8px;background:var(--ha-card-background,var(--card-background-color))}.wildcard-chip-list{display:contents}.wildcard-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:26px;padding:2px 4px 2px 8px;border-radius:999px;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-color) 12%,transparent);font-size:11px}.wildcard-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wildcard-chip button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;color:var(--secondary-text-color);background:transparent;cursor:pointer}.wildcard-chip button ha-icon{--mdc-icon-size:14px}.wildcard-chip-input{flex:1 1 145px;min-width:120px;min-height:30px!important;padding:3px 5px!important;border:0!important;outline:0;background:transparent!important}.wildcard-chip-input:focus{box-shadow:none}</style>
 		<div class="editor"><details class="section">${this._sectionSummary(HaServerHealthCardEditor.SECTION_ICONS.general,this._t("editor.general"))}<div class="section-content">
 		<label>${this._t("editor.title")}<input data-config="title" type="text" placeholder="${this._escape(this._t("card.title"))}"></label>
 		<label>${this._t("editor.subtitle")}<input data-config="subtitle" type="text" placeholder="${this._escape(this._t("card.subtitle"))}"></label>
@@ -3090,8 +3119,16 @@ class HaServerHealthCardEditor extends HTMLElement {
 		<div class="health-metric-label">${this._t("labels.availableUpdates")}</div>${this._numberField("health_updates_warning","",{maximum:10000})}${this._numberField("health_updates_critical","",{maximum:10000})}
 		<div class="health-metric-label unavailable-metric-label"><span>${this._t("labels.unavailableRatio")}</span><select class="unavailable-mode-select" data-config="health_unavailable_mode"><option value="percentage">${this._t("editor.unavailableThresholdPercentage")}</option><option value="count">${this._t("editor.unavailableThresholdCount")}</option></select></div>${this._numberField("health_unavailable_warning","",{suffix:this._config?.health_unavailable_mode === "count" ? "" : "%",step:this._config?.health_unavailable_mode === "count" ? 1 : 0.1,maximum:this._config?.health_unavailable_mode === "count" ? 1000000 : 100})}${this._numberField("health_unavailable_critical","",{suffix:this._config?.health_unavailable_mode === "count" ? "" : "%",step:this._config?.health_unavailable_mode === "count" ? 1 : 0.1,maximum:this._config?.health_unavailable_mode === "count" ? 1000000 : 100})}
 		</div>
-		<div class="field"><span>${this._t("editor.unavailableExcludedEntities")}</span><ha-selector data-config="health_unavailable_excluded_entities"></ha-selector><small class="field-help">${this._t("editor.unavailableExcludedEntitiesHelp")}</small></div>
-		<label>${this._t("editor.unavailableExcludedPatterns")}<input data-config="health_unavailable_excluded_patterns" type="text" placeholder="sensor.mower_*, binary_sensor.mower_*"><small class="field-help">${this._t("editor.unavailableExcludedPatternsHelp")}</small></label>
+		
+		<div class="exclusion-panel" data-exclusion-panel>
+			<button type="button" class="exclusion-panel-head" data-toggle-exclusions aria-expanded="false"><ha-icon class="exclusion-title-icon" icon="mdi:filter-minus-outline"></ha-icon><strong>${this._t("editor.unavailableEntitiesExclusions")}</strong><span class="exclusion-summary-badge" data-exclusion-summary></span><ha-icon class="exclusion-chevron" icon="mdi:chevron-down"></ha-icon></button>
+			<div class="exclusion-panel-body">
+				<p class="exclusion-context-help">${this._t("editor.unavailableExclusionsHelp")}</p>
+				<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.specificExcludedEntities")}</div><div class="exclusion-entity-selector"><ha-selector data-config="health_unavailable_excluded_entities"></ha-selector></div><small class="field-help">${this._t("editor.unavailableExcludedEntitiesHelp")}</small></div>
+				<label class="exclusion-pattern-field"><span class="exclusion-subsection-title">${this._t("editor.wildcardPatterns")}</span><div class="wildcard-chip-editor" data-wildcard-chip-editor><div class="wildcard-chip-list" data-wildcard-chips></div><input class="wildcard-chip-input" data-wildcard-input type="text" placeholder="${this._escape(this._t("editor.addWildcardPattern"))}"></div><small class="field-help">${this._t("editor.unavailableExcludedPatternsHelp")}</small></label>
+			</div>
+		</div>
+		
 		</div>
 		<div class="health-thresholds variation-thresholds"><div class="health-thresholds-title">${this._t("editor.healthVariationThresholds")}</div><div class="health-thresholds-grid">
 		<div></div><div class="health-thresholds-head">${this._t("editor.warningThreshold")}</div><div class="health-thresholds-head">${this._t("editor.criticalThreshold")}</div>
@@ -3102,6 +3139,8 @@ class HaServerHealthCardEditor extends HTMLElement {
 		</div></div></details></div>`;
 		this._initializeSelectors();
 		this._initializeInputs();
+		this._initializeUnavailableExclusions();
+		this._initializeWildcardChips();
 		this._initializeSwitches();
 		this._initializeSectionOrder();
 	}
@@ -3159,6 +3198,36 @@ class HaServerHealthCardEditor extends HTMLElement {
 		}
 	}
 
+	_unavailableExclusionCounts(config = this._config) {
+		const entities = Array.isArray(config?.health_unavailable_excluded_entities) ? config.health_unavailable_excluded_entities.length : 0;
+		const raw = config?.health_unavailable_excluded_patterns;
+		const patterns = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map((v) => String(v || "").trim()).filter(Boolean).length;
+		return { entities, patterns };
+	}
+
+	_updateUnavailableExclusionsSummary() {
+		const panel = this.querySelector("[data-exclusion-panel]"); if (!panel) return;
+		const { entities, patterns } = this._unavailableExclusionCounts();
+		const summary = panel.querySelector("[data-exclusion-summary]");
+		const count = entities + patterns;
+		if (summary) {
+			summary.textContent = this._t(count === 1 ? "editor.unavailableExclusionsCountSingular" : "editor.unavailableExclusionsCountPlural").replace("{count}", count);
+		}
+		panel.classList.toggle("open", this._unavailableExclusionsOpen);
+		const button = panel.querySelector("[data-toggle-exclusions]");
+		if (button) { button.setAttribute("aria-expanded", String(this._unavailableExclusionsOpen)); button.querySelector(".exclusion-chevron")?.setAttribute("icon", `mdi:chevron-${this._unavailableExclusionsOpen ? "up" : "down"}`); }
+	}
+
+	_initializeUnavailableExclusions() {
+		const button = this.querySelector("[data-toggle-exclusions]"); if (!button) return;
+		button.addEventListener("click", () => { this._unavailableExclusionsOpen = !this._unavailableExclusionsOpen; this._updateUnavailableExclusionsSummary(); });
+		this._updateUnavailableExclusionsSummary();
+	}
+
+	_wildcardPatterns(config = this._config) { const raw=config?.health_unavailable_excluded_patterns; return (Array.isArray(raw)?raw:typeof raw==="string"?raw.split(","):[]).map((p)=>String(p||"").trim()).filter(Boolean); }
+	_renderWildcardChips() { const c=this.querySelector("[data-wildcard-chips]"); if(!c)return; c.replaceChildren(...this._wildcardPatterns().map((p)=>{ const chip=document.createElement("span");chip.className="wildcard-chip";const text=document.createElement("span");text.textContent=p;chip.append(text);const b=document.createElement("button");b.type="button";b.dataset.removeWildcard=p;b.title=this._t("editor.removeWildcardPattern").replace("{pattern}",p);b.setAttribute("aria-label",b.title);b.innerHTML='<ha-icon icon="mdi:close"></ha-icon>';chip.append(b);return chip;})); c.querySelectorAll("[data-remove-wildcard]").forEach((b)=>b.addEventListener("click",()=>{const patterns=this._wildcardPatterns().filter((p)=>p!==b.dataset.removeWildcard);this._emitConfig({...this._config,health_unavailable_excluded_patterns:patterns});this._renderWildcardChips();this._updateUnavailableExclusionsSummary();})); }
+	_commitWildcardChipInput(input) { const values=String(input?.value||"").split(",").map((p)=>p.trim()).filter(Boolean);if(!values.length)return;const patterns=[...new Set([...this._wildcardPatterns(),...values])];input.value="";this._emitConfig({...this._config,health_unavailable_excluded_patterns:patterns});this._renderWildcardChips();this._updateUnavailableExclusionsSummary(); }
+	_initializeWildcardChips() { const input=this.querySelector("[data-wildcard-input]");if(!input)return;input.addEventListener("keydown",(e)=>{if(e.key!=="Enter"&&e.key!==",")return;e.preventDefault();this._commitWildcardChipInput(input);});input.addEventListener("blur",()=>this._commitWildcardChipInput(input));this._renderWildcardChips(); }
 	_initializeSwitches() {
 		this.querySelectorAll("ha-switch[data-config]").forEach((element) => {
 			element.addEventListener("change", (event) => {
@@ -3268,6 +3337,8 @@ class HaServerHealthCardEditor extends HTMLElement {
 			if (document.activeElement !== element) element.value = Array.isArray(value) ? value.join(", ") : value ?? "";
 		});
 		this._updateHealthAnalysisState();
+		this._updateUnavailableExclusionsSummary();
+		this._renderWildcardChips();
 	}
 
 	_valueChanged(event) {
