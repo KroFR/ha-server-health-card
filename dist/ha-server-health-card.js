@@ -170,6 +170,7 @@ const TRANSLATIONS = {
 		unavailableExclusionsCountSingular: "{count} exclusion",
 		unavailableExclusionsCountPlural: "{count} exclusions",
 		specificExcludedEntities: "Specific entities",
+		excludedLabels: "Labels",
 		wildcardPatterns: "Wildcard patterns",
 		unavailableExcludedPatternsHelp: "Comma-separated wildcard patterns. Example: sensor.mower_*, binary_sensor.mower_*",
 		addWildcardPattern: "Add pattern...",
@@ -362,6 +363,7 @@ const TRANSLATIONS = {
 		unavailableExclusionsCountSingular: "{count} exclusion",
 		unavailableExclusionsCountPlural: "{count} exclusions",
 		specificExcludedEntities: "Entités spécifiques",
+		excludedLabels: "Labels",
 		wildcardPatterns: "Motifs wildcard",
 		unavailableExcludedPatternsHelp: "Motifs wildcard séparés par des virgules. Exemple : sensor.mower_*, binary_sensor.mower_*",
 		addWildcardPattern: "Ajouter un motif...",
@@ -501,6 +503,7 @@ const DEFAULT_CONFIG = {
 	health_unavailable_warning: 5,
 	health_unavailable_critical: 15,
 	health_unavailable_excluded_entities: [],
+	health_unavailable_excluded_labels: [],
 	health_unavailable_excluded_patterns: [],
 	health_updates_warning: 10,
 	health_updates_critical: 20,
@@ -919,8 +922,12 @@ class HaServerHealthCard extends HTMLElement {
 		const ids = Array.isArray(counts.unavailableEntityIds) ? counts.unavailableEntityIds : [];
 		const explicit = new Set((Array.isArray(this._config?.health_unavailable_excluded_entities) ? this._config.health_unavailable_excluded_entities : [])
 			.filter((id) => this._isValidEntityId(id)));
+		const excludedLabels = new Set((Array.isArray(this._config?.health_unavailable_excluded_labels) ? this._config.health_unavailable_excluded_labels : [])
+			.map((labelId) => String(labelId || "").trim()).filter(Boolean));
+		const registryById = new Map((this._entityRegistry || []).map((entry) => [entry.entity_id, entry]));
+		const hasExcludedLabel = (id) => (registryById.get(id)?.labels || []).some((labelId) => excludedLabels.has(labelId));
 		const compiled = this._compileUnavailableExclusionPatterns();
-		const filteredUnavailable = ids.filter((id) => explicit.has(id) || compiled.some((regex) => regex.test(id))).length;
+		const filteredUnavailable = ids.filter((id) => explicit.has(id) || hasExcludedLabel(id) || compiled.some((regex) => regex.test(id))).length;
 		const unavailable = ids.length ? ids.length - filteredUnavailable : Math.max(0, Number(counts.unavailable) || 0);
 		const total = Math.max(0, (Number(counts.entities) || 0) - filteredUnavailable);
 		return { unavailable, total, ratio: total > 0 ? unavailable / total : 0, filteredUnavailable };
@@ -3127,6 +3134,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 			<div class="exclusion-panel-body">
 				<p class="exclusion-context-help">${this._t("editor.unavailableExclusionsHelp")}</p>
 				<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.specificExcludedEntities")}</div><div class="exclusion-entity-selector"><ha-selector data-config="health_unavailable_excluded_entities"></ha-selector></div></div>
+				<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.excludedLabels")}</div><ha-selector data-config="health_unavailable_excluded_labels"></ha-selector></div>
 				<label class="exclusion-pattern-field"><span class="exclusion-subsection-title">${this._t("editor.wildcardPatterns")}</span><div class="wildcard-chip-editor" data-wildcard-chip-editor><div class="wildcard-chip-list" data-wildcard-chips></div><input class="wildcard-chip-input" data-wildcard-input type="text" placeholder="${this._escape(this._t("editor.addWildcardPattern"))}"></div><small class="wildcard-pattern-error" data-wildcard-pattern-error></small><small class="field-help">${this._t("editor.unavailableExcludedPatternsHelp")}</small></label>
 			</div>
 		</div>
@@ -3152,6 +3160,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 			selector.hass = this._hass;
 			const key = selector.dataset.config;
 			if (key === "health_unavailable_excluded_entities") selector.selector = { entity: { multiple: true } };
+			else if (key === "health_unavailable_excluded_labels") selector.selector = { label: { multiple: true } };
 			else {
 				const options = key === "health_status_display" ? [
 					{ value: "always", label: this._t("editor.healthStatusAlways") }, { value: "problems", label: this._t("editor.healthStatusProblems") }, { value: "never", label: this._t("editor.healthStatusNever") },
@@ -3202,16 +3211,17 @@ class HaServerHealthCardEditor extends HTMLElement {
 
 	_unavailableExclusionCounts(config = this._config) {
 		const entities = Array.isArray(config?.health_unavailable_excluded_entities) ? config.health_unavailable_excluded_entities.length : 0;
+		const labels = Array.isArray(config?.health_unavailable_excluded_labels) ? config.health_unavailable_excluded_labels.length : 0;
 		const raw = config?.health_unavailable_excluded_patterns;
 		const patterns = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map((v) => String(v || "").trim()).filter(Boolean).length;
-		return { entities, patterns };
+		return { entities, labels, patterns };
 	}
 
 	_updateUnavailableExclusionsSummary() {
 		const panel = this.querySelector("[data-exclusion-panel]"); if (!panel) return;
-		const { entities, patterns } = this._unavailableExclusionCounts();
+		const { entities, labels, patterns } = this._unavailableExclusionCounts();
 		const summary = panel.querySelector("[data-exclusion-summary]");
-		const count = entities + patterns;
+		const count = entities + labels + patterns;
 		if (summary) {
 			summary.textContent = this._t(count === 1 ? "editor.unavailableExclusionsCountSingular" : "editor.unavailableExclusionsCountPlural").replace("{count}", count);
 		}
