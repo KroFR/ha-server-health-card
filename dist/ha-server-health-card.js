@@ -165,14 +165,12 @@ const TRANSLATIONS = {
 		unavailableThresholdMode: "Unavailable entities threshold mode",
 		unavailableThresholdPercentage: "%",
 		unavailableThresholdCount: "Count",
-		unavailableExcludedEntities: "Excluded unavailable entities",
 		unavailableEntitiesExclusions: "Unavailable entities exclusions",
 		unavailableExclusionsHelp: "Excluded entities are ignored when calculating the Unavailable entities health status.",
 		unavailableExclusionsCountSingular: "{count} exclusion",
 		unavailableExclusionsCountPlural: "{count} exclusions",
 		specificExcludedEntities: "Specific entities",
 		wildcardPatterns: "Wildcard patterns",
-		unavailableExcludedEntitiesHelp: "Excluded entities are ignored in both the unavailable count and percentage.",
 		unavailableExcludedPatternsHelp: "Comma-separated wildcard patterns. Example: sensor.mower_*, binary_sensor.mower_*",
 		addWildcardPattern: "Add pattern...",
 		invalidWildcardPattern: "Wildcard patterns must contain at least one *.",
@@ -359,14 +357,12 @@ const TRANSLATIONS = {
 		unavailableThresholdMode: "Mode du seuil d’entités indisponibles",
 		unavailableThresholdPercentage: "%",
 		unavailableThresholdCount: "Nombre",
-		unavailableExcludedEntities: "Entités indisponibles exclues",
 		unavailableEntitiesExclusions: "Exclusions des entités indisponibles",
 		unavailableExclusionsHelp: "Les entités exclues sont ignorées lors du calcul de l’état de santé des entités indisponibles.",
 		unavailableExclusionsCountSingular: "{count} exclusion",
 		unavailableExclusionsCountPlural: "{count} exclusions",
 		specificExcludedEntities: "Entités spécifiques",
 		wildcardPatterns: "Motifs wildcard",
-		unavailableExcludedEntitiesHelp: "Les entités exclues sont ignorées dans le nombre et le pourcentage d’entités indisponibles.",
 		unavailableExcludedPatternsHelp: "Motifs wildcard séparés par des virgules. Exemple : sensor.mower_*, binary_sensor.mower_*",
 		addWildcardPattern: "Ajouter un motif...",
 		invalidWildcardPattern: "Les motifs wildcard doivent contenir au moins un *.",
@@ -3112,7 +3108,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 			<button type="button" class="exclusion-panel-head" data-toggle-exclusions aria-expanded="false"><ha-icon class="exclusion-title-icon" icon="mdi:filter-minus-outline"></ha-icon><strong>${this._t("editor.unavailableEntitiesExclusions")}</strong><span class="exclusion-summary-badge" data-exclusion-summary></span><ha-icon class="exclusion-chevron" icon="mdi:chevron-down"></ha-icon></button>
 			<div class="exclusion-panel-body">
 				<p class="exclusion-context-help">${this._t("editor.unavailableExclusionsHelp")}</p>
-				<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.specificExcludedEntities")}</div><div class="exclusion-entity-selector"><ha-selector data-config="health_unavailable_excluded_entities"></ha-selector></div><small class="field-help">${this._t("editor.unavailableExcludedEntitiesHelp")}</small></div>
+				<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.specificExcludedEntities")}</div><div class="exclusion-entity-selector"><ha-selector data-config="health_unavailable_excluded_entities"></ha-selector></div></div>
 				<label class="exclusion-pattern-field"><span class="exclusion-subsection-title">${this._t("editor.wildcardPatterns")}</span><div class="wildcard-chip-editor" data-wildcard-chip-editor><div class="wildcard-chip-list" data-wildcard-chips></div><input class="wildcard-chip-input" data-wildcard-input type="text" placeholder="${this._escape(this._t("editor.addWildcardPattern"))}"></div><small class="wildcard-pattern-error" data-wildcard-pattern-error></small><small class="field-help">${this._t("editor.unavailableExcludedPatternsHelp")}</small></label>
 			</div>
 		</div>
