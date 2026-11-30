@@ -491,7 +491,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._containersAppsLoadPromise = null;
 		this._containersAppsRefreshTimer = null;
 		this._containerGroupsCollapsed = new Set(["systems", "apps"]);
-		this._unavailableExclusionCache = { key: "", excluded: new Set() };
+		this._compiledUnavailablePatterns = { key: "", patterns: [] };
 	}
 
 	static getConfigElement() {
@@ -845,35 +845,24 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_compileUnavailableExclusionPatterns(patterns = this._unavailableExclusionPatterns()) {
-		return patterns.map((pattern) => {
+		const key = patterns.join("\u0000");
+		if (this._compiledUnavailablePatterns?.key === key) return this._compiledUnavailablePatterns.patterns;
+		const compiled = patterns.map((pattern) => {
 			const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
 			try { return new RegExp(`^${escaped}$`, "i"); } catch (_error) { return null; }
 		}).filter(Boolean);
-	}
-
-	_unavailableExcludedSet() {
-		const configured = Array.isArray(this._config?.health_unavailable_excluded_entities) ? this._config.health_unavailable_excluded_entities : [];
-		const explicit = configured.filter((id) => this._isValidEntityId(id)).sort();
-		const patterns = this._unavailableExclusionPatterns().sort();
-		const knownIds = [...new Set([...Object.keys(this._hass?.states || {}), ...this._entityRegistry.map((entry) => entry?.entity_id).filter(Boolean)])];
-		const cacheKey = JSON.stringify([explicit, patterns, this._registrySourceSignature, knownIds.length]);
-		if (this._unavailableExclusionCache?.key === cacheKey) return this._unavailableExclusionCache.excluded;
-		const known = new Set(knownIds);
-		const excluded = new Set(explicit.filter((id) => known.has(id)));
-		const compiled = this._compileUnavailableExclusionPatterns(patterns);
-		if (compiled.length) {
-			for (const id of knownIds) if (compiled.some((regex) => regex.test(id))) excluded.add(id);
-		}
-		this._unavailableExclusionCache = { key: cacheKey, excluded };
-		return excluded;
+		this._compiledUnavailablePatterns = { key, patterns: compiled };
+		return compiled;
 	}
 
 	_unavailableEntityStats(counts=this._instanceCounts()) {
-		const excluded = this._unavailableExcludedSet();
 		const ids = Array.isArray(counts.unavailableEntityIds) ? counts.unavailableEntityIds : [];
-		const filteredUnavailable = ids.length ? ids.filter((id) => excluded.has(id)).length : 0;
+		const explicit = new Set((Array.isArray(this._config?.health_unavailable_excluded_entities) ? this._config.health_unavailable_excluded_entities : [])
+			.filter((id) => this._isValidEntityId(id)));
+		const compiled = this._compileUnavailableExclusionPatterns();
+		const filteredUnavailable = ids.filter((id) => explicit.has(id) || compiled.some((regex) => regex.test(id))).length;
 		const unavailable = ids.length ? ids.length - filteredUnavailable : Math.max(0, Number(counts.unavailable) || 0);
-		const total = Math.max(0, (Number(counts.entities) || 0) - excluded.size);
+		const total = Math.max(0, (Number(counts.entities) || 0) - filteredUnavailable);
 		return { unavailable, total, ratio: total > 0 ? unavailable / total : 0, filteredUnavailable };
 	}
 
@@ -949,7 +938,6 @@ class HaServerHealthCard extends HTMLElement {
 			const previousEntities = JSON.stringify(this._entities);
 			this._entityRegistry = Array.isArray(entityRegistry) ? entityRegistry : [];
 			this._deviceRegistry = Array.isArray(devices) ? devices : [];
-			this._unavailableExclusionCache = { key: "", excluded: new Set() };
 			this._discoveryRegistry = null;
 			this._discoveryResult = null;
 			this._entities = this._detectEntities();
@@ -2984,6 +2972,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 	constructor() {
 		super();
 		this._rendered = false;
+		this._wildcardDraft = null;
 	}
 
 	setConfig(config) {
@@ -3133,6 +3122,19 @@ class HaServerHealthCardEditor extends HTMLElement {
 
 	_initializeInputs() {
 		this.querySelectorAll("input[data-config],select[data-config]").forEach((element) => {
+			if (element.dataset.config === "health_unavailable_excluded_patterns") {
+				element.addEventListener("focus", () => { this._wildcardDraft = element.value; });
+				element.addEventListener("input", () => { this._wildcardDraft = element.value; });
+				element.addEventListener("keydown", (event) => {
+					if (event.key === "Enter") element.blur();
+				});
+				element.addEventListener("change", (event) => {
+					this._wildcardDraft = event.currentTarget.value;
+					this._valueChanged(event);
+					this._wildcardDraft = null;
+				});
+				return;
+			}
 			element.addEventListener("input", (event) => this._valueChanged(event));
 		});
 	}
@@ -3239,6 +3241,10 @@ class HaServerHealthCardEditor extends HTMLElement {
 				return;
 			}
 			if (element.tagName === "SELECT") { element.value = value ?? HaServerHealthCardEditor.DEFAULTS[key] ?? ""; return; }
+			if (key === "health_unavailable_excluded_patterns" && this._wildcardDraft !== null) {
+				element.value = this._wildcardDraft;
+				return;
+			}
 			if (document.activeElement !== element) element.value = Array.isArray(value) ? value.join(", ") : value ?? "";
 		});
 		this._updateHealthAnalysisState();
