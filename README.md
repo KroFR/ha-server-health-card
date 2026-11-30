@@ -237,7 +237,18 @@ Unavailable-entity thresholds support two modes:
 - `percentage`: evaluates unavailable entities as a percentage of monitored entities.
 - `count`: evaluates the number of unavailable entities directly.
 
-Excluded entities are removed from both the unavailable count and the total used for the percentage calculation. You can exclude specific entity IDs or use wildcard patterns. The `*` character matches any sequence of characters.
+Only excluded entities that are currently `unavailable` are removed from the unavailable count and from the total used for the percentage calculation. An exclusion that currently matches an available entity has no effect until that entity becomes unavailable.
+
+You can exclude specific entity IDs or use wildcard patterns. Every wildcard pattern must contain at least one `*`, which matches any sequence of characters. Patterns are normalized and deduplicated automatically. Each pattern is limited to 128 characters, with a maximum of 100 wildcard patterns per card.
+
+Valid wildcard examples:
+
+- `sensor.mower_*`
+- `sensor.iphone_*_battery`
+
+Invalid wildcard example:
+
+- `sensor.mower_battery` -> no `*` character
 
 ```yaml
 type: custom:ha-server-health-card
@@ -251,7 +262,8 @@ health_unavailable_excluded_patterns:
   - binary_sensor.mower_*
 ```
 
-The **Excluded** counter appears in the Entities summary only when at least one known entity matches an exclusion. Wildcard exclusions are cached to keep rendering responsive on large Home Assistant installations.
+When one or more unavailable entities are excluded, the **Unavailable** counter displays the number of entities actually filtered from the calculation, for example `95 Unavailable · 5 filtered`. Exclusions that currently match available entities do not affect this indicator. Compiled wildcard patterns are cached to keep filtering responsive on large Home Assistant installations.
+
 
 Warning is reached when the measured value is greater than or equal to the Warning threshold. Critical takes priority when the Critical threshold is reached.
 
@@ -326,7 +338,7 @@ The Home Assistant section displays platform and registry information.
 
 Unavailable-entity Health analysis waits for Home Assistant registry data before evaluating the configured percentage or count threshold. This avoids temporary alerts during dashboard loading.
 
-The Entities summary displays the effective number of unavailable entities after exclusions. When exclusions match known entities, an **Excluded** counter is added automatically. The counter is hidden when its value is `0`.
+The Entities summary displays the effective number of unavailable entities after exclusions. When unavailable entities are actually removed from the calculation, the number appears below **Unavailable** as `filtered`. The indicator is hidden when no currently unavailable entity is filtered.
 
 ## 🖥️ System
 
@@ -472,10 +484,11 @@ The card waits for registry counts before evaluating unavailable entities. This 
 ### Unavailable-entity exclusions are not reflected
 
 - Confirm that excluded entity IDs still exist in Home Assistant.
-- Separate wildcard patterns with commas in the visual editor, or use a YAML list.
-- Use patterns such as `sensor.mower_*`; `*` matches any sequence of characters.
-- The **Excluded** counter includes known entities matched by individual exclusions or wildcard patterns.
-- The counter remains hidden when no known entity matches an exclusion.
+- In the visual editor, enter a wildcard and validate it with `Enter`, a comma, or by leaving the field. Each saved pattern appears as a removable chip.
+- Every wildcard pattern must contain at least one `*`. For example, `sensor.mower_*` is valid, while `sensor.mower_battery` is rejected.
+- Each wildcard pattern is limited to 128 characters, with a maximum of 100 patterns per card.
+- The `filtered` indicator counts only excluded entities that are currently `unavailable`.
+- The indicator remains hidden when no currently unavailable entity is filtered.
 
 ## 🔒 Runtime safeguards
 
