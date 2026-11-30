@@ -2972,7 +2972,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 	constructor() {
 		super();
 		this._rendered = false;
-		this._wildcardDraft = null;
+		this._fieldDrafts = new Map();
 	}
 
 	setConfig(config) {
@@ -2999,6 +2999,9 @@ class HaServerHealthCardEditor extends HTMLElement {
 			this._rendered = true;
 			this._updateValues();
 		}
+	}
+	disconnectedCallback() {
+		this._commitAllFieldDrafts();
 	}
 
 	_language() {
@@ -3122,21 +3125,38 @@ class HaServerHealthCardEditor extends HTMLElement {
 
 	_initializeInputs() {
 		this.querySelectorAll("input[data-config],select[data-config]").forEach((element) => {
-			if (element.dataset.config === "health_unavailable_excluded_patterns") {
-				element.addEventListener("focus", () => { this._wildcardDraft = element.value; });
-				element.addEventListener("input", () => { this._wildcardDraft = element.value; });
-				element.addEventListener("keydown", (event) => {
-					if (event.key === "Enter") element.blur();
-				});
-				element.addEventListener("change", (event) => {
-					this._wildcardDraft = event.currentTarget.value;
-					this._valueChanged(event);
-					this._wildcardDraft = null;
-				});
+			if (element.tagName === "SELECT") {
+				element.addEventListener("change", (event) => this._valueChanged(event));
 				return;
 			}
-			element.addEventListener("input", (event) => this._valueChanged(event));
+			const key = element.dataset.config;
+			element.addEventListener("focus", () => { this._fieldDrafts.set(key, element.value); });
+			element.addEventListener("input", () => { this._fieldDrafts.set(key, element.value); });
+			element.addEventListener("keydown", (event) => {
+				if (event.key === "Enter") element.blur();
+			});
+			element.addEventListener("change", (event) => this._commitFieldDraft(event.currentTarget));
 		});
+	}
+
+	_commitFieldDraft(element) {
+		const key = element?.dataset?.config;
+		if (!key) return;
+		if (this._fieldDrafts.has(key)) element.value = this._fieldDrafts.get(key);
+		this._valueChanged({ currentTarget: element });
+		this._fieldDrafts.delete(key);
+	}
+
+	_commitAllFieldDrafts() {
+		if (!this._fieldDrafts.size) return;
+		const drafts = [...this._fieldDrafts.entries()];
+		this._fieldDrafts.clear();
+		for (const [key, draft] of drafts) {
+			const element = this.querySelector(`[data-config="${key}"]`);
+			if (!element || element.tagName === "HA-SELECTOR" || element.tagName === "HA-SWITCH" || element.tagName === "SELECT") continue;
+			element.value = draft;
+			this._valueChanged({ currentTarget: element });
+		}
 	}
 
 	_initializeSwitches() {
@@ -3241,8 +3261,8 @@ class HaServerHealthCardEditor extends HTMLElement {
 				return;
 			}
 			if (element.tagName === "SELECT") { element.value = value ?? HaServerHealthCardEditor.DEFAULTS[key] ?? ""; return; }
-			if (key === "health_unavailable_excluded_patterns" && this._wildcardDraft !== null) {
-				element.value = this._wildcardDraft;
+			if (this._fieldDrafts.has(key)) {
+				element.value = this._fieldDrafts.get(key);
 				return;
 			}
 			if (document.activeElement !== element) element.value = Array.isArray(value) ? value.join(", ") : value ?? "";
