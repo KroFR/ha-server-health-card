@@ -101,6 +101,8 @@ const TRANSLATIONS = {
 		haCore: "HA Core",
 		supervisor: "Supervisor",
 		haOs: "HA OS",
+		installation: "Installation",
+		container: "Container",
 		updateAvailable: "Update available",
 		upToDate: "Up to date",
 		issues: "Issues",
@@ -294,6 +296,8 @@ const TRANSLATIONS = {
 		haCore: "HA Core",
 		supervisor: "Supervisor",
 		haOs: "HA OS",
+		installation: "Installation",
+		container: "Conteneur",
 		updateAvailable: "Mise à jour disponible",
 		upToDate: "À jour",
 		issues: "Problèmes",
@@ -1982,6 +1986,7 @@ class HaServerHealthCard extends HTMLElement {
 		return this._renderSection("home-assistant", "mdi:home-assistant", this._t("sections.systemVersions"), `
 			<div class="version-grid">
 				${this._versionTile("mdi:home-assistant", this._t("labels.haCore"), this._entities.haCoreUpdate, this._hass?.config?.version)}
+				${this._hasSupervisor() ? "" : this._installationTile()}
 				${this._hasSupervisor() ? this._versionTile("mdi:shield-home", this._t("labels.supervisor"), this._entities.supervisorUpdate) : ""}
 				${this._hasSupervisor() ? this._versionTile("mdi:harddisk", this._t("labels.haOs"), this._entities.haOsUpdate) : ""}
 			</div>
@@ -2059,6 +2064,10 @@ class HaServerHealthCard extends HTMLElement {
 			? ` data-more-info="${this._escape(entityId)}"`
 			: ` data-navigate="${this._escape(path)}" title="${this._escape(tooltip)}" aria-label="${this._escape(`${label}: ${this._t("common.notAvailable")}. ${tooltip}`)}"`;
 		return `<button type="button" class="version-tile system-info-tile optional-integration-tile ${available ? "" : "is-missing"}" data-info-entity="${this._escape(entityId || "")}"${interaction}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong data-role="info-value">${this._escape(available ? String(value) : this._t("common.notAvailable"))}</strong></span></button>`;
+	}
+
+	_installationTile() {
+		return `<div class="version-tile installation-tile"><ha-icon icon="mdi:docker"></ha-icon><span><small>${this._escape(this._t("labels.installation"))}</small><strong>${this._escape(this._t("labels.container"))}</strong><em aria-hidden="true">&nbsp;</em></span></div>`;
 	}
 
 	_versionTile(icon, label, entityId, installedFallback = null) {
@@ -2938,7 +2947,7 @@ class HaServerHealthCard extends HTMLElement {
 			.version-tile { display:grid; grid-template-columns:22px minmax(0,1fr); align-items:center; gap:7px; min-width:0; padding:9px; border:1px solid var(--divider-color); border-radius:10px; color:var(--primary-text-color); background:var(--ha-server-tile-background); font:inherit; text-align:left; cursor:pointer; }
 			.version-tile ha-icon { color:var(--primary-color); --mdc-icon-size:20px; } .version-tile span,.version-tile small,.version-tile strong,.version-tile em { display:block; min-width:0; }
 			.version-tile small { overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.1; text-overflow:ellipsis; white-space:nowrap; } .version-tile strong { margin-top:2px; overflow:hidden; font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; } .version-tile em { margin-top:3px; overflow:hidden; color:var(--green); font-size:var(--sh-font-small); font-style:normal; line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
-			.version-tile.has-update { border-color:var(--orange); } .version-tile.has-update ha-icon,.version-tile.has-update em { color:var(--orange); }
+			.version-tile.has-update { border-color:var(--orange); } .version-tile.has-update ha-icon,.version-tile.has-update em { color:var(--orange); } .installation-tile { cursor:default; }
 			.instance-group { margin-top:8px; padding:9px 10px 10px; border:1px solid var(--divider-color); border-radius:9px; background:var(--ha-server-tile-background); } .instance-group-title { margin:0 0 8px; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); line-height:1.2; text-transform:uppercase; letter-spacing:.04em; } .instance-summary { display:grid; gap:10px 14px; } .configuration-summary { grid-template-columns:repeat(var(--configuration-columns,5),minmax(0,1fr)); } .entities-summary { grid-template-columns:repeat(4,minmax(0,1fr)); }
 			.instance-stat { display:flex; flex-direction:column; min-width:0; padding:0; border:0; color:inherit; background:transparent; font:inherit; text-align:left; cursor:default; } .instance-stat.is-clickable { cursor:pointer; } .instance-stat.is-clickable:hover strong,.instance-stat.is-clickable:focus-visible strong { color:var(--primary-color); } .instance-stat.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:3px; border-radius:4px; } .instance-stat strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.2; } .instance-stat small { margin-top:2px; overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.2; text-overflow:ellipsis; white-space:nowrap; } .instance-stat-detail { margin-top:2px; color:var(--secondary-text-color); font-size:10px; font-style:normal; line-height:1.15; white-space:nowrap; } .instance-stat.warning strong,.instance-stat.warning small { color:var(--orange); }
 			.system-info-tile strong { white-space:normal; overflow-wrap:anywhere; } .optional-integration-tile.is-missing,.mini-graph.is-missing { cursor:help; } .optional-integration-tile.is-missing ha-icon,.optional-integration-tile.is-missing strong,.mini-graph.is-missing ha-icon,.mini-graph.is-missing strong { color:var(--secondary-text-color); }
@@ -3134,8 +3143,8 @@ class HaServerHealthCardEditor extends HTMLElement {
 			<div class="exclusion-panel-body">
 				<p class="exclusion-context-help">${this._t("editor.unavailableExclusionsHelp")}</p>
 				<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.specificExcludedEntities")}</div><div class="exclusion-entity-selector"><ha-selector data-config="health_unavailable_excluded_entities"></ha-selector></div></div>
-				<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.excludedLabels")}</div><ha-selector data-config="health_unavailable_excluded_labels"></ha-selector></div>
 				<label class="exclusion-pattern-field"><span class="exclusion-subsection-title">${this._t("editor.wildcardPatterns")}</span><div class="wildcard-chip-editor" data-wildcard-chip-editor><div class="wildcard-chip-list" data-wildcard-chips></div><input class="wildcard-chip-input" data-wildcard-input type="text" placeholder="${this._escape(this._t("editor.addWildcardPattern"))}"></div><small class="wildcard-pattern-error" data-wildcard-pattern-error></small><small class="field-help">${this._t("editor.unavailableExcludedPatternsHelp")}</small></label>
+				<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.excludedLabels")}</div><ha-selector data-config="health_unavailable_excluded_labels"></ha-selector></div>
 			</div>
 		</div>
 
