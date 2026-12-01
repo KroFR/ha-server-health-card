@@ -17,8 +17,9 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 ## ✨ Features
 
 - Global server health status with configurable visibility and Warning and Critical thresholds
-- Percentage or numeric thresholds for unavailable entities, with individual and wildcard exclusions
+- Percentage or numeric thresholds for unavailable entities, with individual, wildcard, and Home Assistant label exclusions
 - Monitor Home Assistant, CPU, memory, disk, database, network, and storage
+- Adapt Home Assistant version and uptime tiles automatically for installations without Supervisor
 - Monitor Supervisor system containers and Apps with runtime status, version, CPU, and memory usage
 - Track categorized updates, backup status, and backup destinations
 - 24-hour mini graphs with database and backup size variation alerts
@@ -33,7 +34,7 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 - The [Uptime integration](https://www.home-assistant.io/integrations/uptime/) is required only for the Home Assistant Core uptime
 - The card works for both administrator and non-administrator users. The Containers & Apps section requires an administrator account because it relies on the Home Assistant Supervisor API
 - Backup entities are required for backup summary tiles. Backup destinations and detailed Backup Manager data require an administrator account
-- Update entities are required for update information
+- Update entities are required for update availability information.
 
 If an optional integration is unavailable or a required entity is disabled, the affected tile displays **Not available** or **Non disponible**. Other sections continue to work normally.
 
@@ -43,7 +44,7 @@ The card combines native Home Assistant data with entities supplied by optional 
 
 | Data displayed | Source | Required entity or data |
 |---|---|---|
-| Home Assistant Core version and update | Home Assistant | Native update entity |
+| Home Assistant Core version and update | Home Assistant | `hass.config.version` for the installed version; optional Core `update` entity for update status |
 | Supervisor version and update | Home Assistant | Native update entity |
 | Home Assistant OS version and update | Home Assistant | Native update entity |
 | Devices and entities statistics | Home Assistant | Native registries |
@@ -52,7 +53,7 @@ The card combines native Home Assistant data with entities supplied by optional 
 | Backup status, dates, size, destinations, and history | Home Assistant | Backup entities and Backup Manager APIs |
 | Recorder status and backlog | Home Assistant | Recorder API |
 | Database size | Home Assistant or another integration | Compatible data-size sensor |
-| Home Assistant Core and Supervisor CPU/RAM | Home Assistant | Recorder statistics exposed for the related containers |
+| Home Assistant Core and Supervisor CPU/RAM | Home Assistant | Recorder statistics exposed for the related containers, when available |
 | Home Assistant Core uptime | [Uptime integration](https://www.home-assistant.io/integrations/uptime/) | Enabled Uptime entity |
 | Host CPU usage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Processor usage |
 | Host memory usage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Memory usage (%) |
@@ -97,7 +98,7 @@ System Monitor availability depends on the Home Assistant installation method an
 
 ### Uptime integration
 
-The Uptime integration is used specifically for the **Home Assistant Core uptime** displayed in the System section.
+The Uptime integration provides **Home Assistant Core uptime** independently of Supervisor. On Home Assistant OS, it is displayed in the System section. On installations without Supervisor, it appears in the Home Assistant section when an enabled Uptime entity is available.
 
 This differs from the host uptime supplied by System Monitor:
 
@@ -226,6 +227,7 @@ All numeric Health options accept zero or positive values. Percentage thresholds
 | `health_unavailable_critical` | number | `15` | `%` or entities | Critical threshold. In `percentage` mode, the value is a percentage. In `count` mode, the value is an entity count. |
 | `health_unavailable_excluded_entities` | list | `[]` | entity IDs | Entity IDs ignored by the unavailable count, percentage, and Health analysis. |
 | `health_unavailable_excluded_patterns` | list | `[]` | wildcard patterns | Wildcard patterns ignored by the unavailable count, percentage, and Health analysis, for example `sensor.mower_*`. |
+| `health_unavailable_excluded_labels` | list | `[]` | label IDs | Entities directly assigned any selected Home Assistant label are excluded from unavailable-entity calculations. Device and area labels are not inherited. |
 | `health_updates_warning` | number | `10` | updates | Available-update Warning threshold. |
 | `health_updates_critical` | number | `20` | updates | Available-update Critical threshold. |
 | `health_check_core_update` | boolean | `true` | — | Adds a Warning issue when a Home Assistant Core update is available. |
@@ -239,7 +241,7 @@ Unavailable-entity thresholds support two modes:
 
 Only excluded entities that are currently `unavailable` are removed from the unavailable count and from the total used for the percentage calculation. An exclusion that currently matches an available entity has no effect until that entity becomes unavailable.
 
-You can exclude specific entity IDs or use wildcard patterns. Every wildcard pattern must contain at least one `*`, which matches any sequence of characters. Patterns are normalized and deduplicated automatically. Each pattern is limited to 128 characters, with a maximum of 100 wildcard patterns per card.
+You can exclude specific entity IDs, use wildcard patterns, or select Home Assistant labels. Label exclusions apply only to labels directly assigned to entities, not labels on their devices or areas. All three exclusion methods are combined. Every wildcard pattern must contain at least one `*`, which matches any sequence of characters. Patterns are normalized and deduplicated automatically. Each pattern is limited to 128 characters, with a maximum of 100 wildcard patterns per card.
 
 Valid wildcard examples:
 
@@ -342,7 +344,7 @@ The Entities summary displays the effective number of unavailable entities after
 
 ## 🖥️ System
 
-The System section combines data from several sources. System Monitor supplies host CPU, memory, disk usage, IPv4 address, and host uptime. The Uptime integration supplies Home Assistant Core uptime. When Recorder statistics are available, the card also displays CPU and RAM usage for Home Assistant Core and Supervisor.
+The System section combines data from several sources. System Monitor supplies host CPU, memory, disk usage, IPv4 address, and host uptime. With Supervisor, the Uptime integration also supplies Core uptime here. When matching Recorder statistics are available, the card displays CPU and RAM usage for Home Assistant Core and Supervisor. Core CPU and RAM tiles are hidden individually if their metrics are missing; an empty Core group is hidden on Container installations. System Monitor host metrics are not substituted for Core container metrics.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
@@ -382,7 +384,7 @@ It displays the Recorder status, database size, pending backlog, and total datab
 
 ## 🐳 Containers & Apps
 
-The Containers & Apps section monitors Home Assistant Supervisor system containers and installed Apps.
+The Containers & Apps section monitors Home Assistant Supervisor system containers and installed Apps. It relies on Supervisor and does not provide general Docker or Portainer container discovery on Home Assistant Container installations.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
@@ -424,7 +426,7 @@ For each detected destination available to an administrator account, the card di
 - For the IPv4 tile, enable **IPv4 address**
 - Reload the integration, then refresh the dashboard
 
-### Home Assistant container uptime is not displayed
+### Home Assistant Core uptime is not displayed
 
 - Install or enable the [Uptime integration](https://www.home-assistant.io/integrations/uptime/)
 - Check that the Uptime entity exists and is enabled
@@ -483,7 +485,7 @@ The card waits for registry counts before evaluating unavailable entities. This 
 
 ### Unavailable-entity exclusions are not reflected
 
-- Confirm that excluded entity IDs still exist in Home Assistant.
+- Confirm that excluded entity IDs and selected Home Assistant labels still exist. Only labels assigned directly to entities are used.
 - In the visual editor, enter a wildcard and validate it with `Enter`, a comma, or by leaving the field. Each saved pattern appears as a removable chip.
 - Every wildcard pattern must contain at least one `*`. For example, `sensor.mower_*` is valid, while `sensor.mower_battery` is rejected.
 - Each wildcard pattern is limited to 128 characters, with a maximum of 100 patterns per card.
