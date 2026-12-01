@@ -3447,10 +3447,32 @@ class HaServerHealthCardEditor extends HTMLElement {
 		if (thresholdPair) this._validateThresholdPair(config, thresholdPair, false);
 	}
 
+	_configValueEqualsDefault(value, defaultValue) {
+		if (Array.isArray(value) || Array.isArray(defaultValue)) {
+			return Array.isArray(value) && Array.isArray(defaultValue)
+				&& value.length === defaultValue.length
+				&& value.every((item, index) => item === defaultValue[index]);
+		}
+		return value === defaultValue;
+	}
+
+	_normalizeConfigForEmission(config) {
+		const normalized = { ...config, type: config?.type || HaServerHealthCardEditor.DEFAULTS.type };
+		for (const [key, value] of Object.entries(normalized)) {
+			if (key === "type") continue;
+			const emptyArray = Array.isArray(value) && value.length === 0;
+			const emptyString = typeof value === "string" && value.trim() === "";
+			const defaultValue = HaServerHealthCardEditor.DEFAULTS[key];
+			if (emptyArray || emptyString || this._configValueEqualsDefault(value, defaultValue)) delete normalized[key];
+		}
+		return normalized;
+	}
+
 	_emitConfig(config, rerender = false) {
-		this._config = config;
+		const normalizedConfig = this._normalizeConfigForEmission(config);
+		this._config = normalizedConfig;
 		this.dispatchEvent(new CustomEvent("config-changed", {
-			detail: { config: { ...config } },
+			detail: { config: { ...normalizedConfig } },
 			bubbles: true,
 			composed: true,
 		}));
