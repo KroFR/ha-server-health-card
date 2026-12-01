@@ -1719,7 +1719,7 @@ class HaServerHealthCard extends HTMLElement {
 
 	_sectionSignature(id) {
 		const e = this._entities;
-		if (id === "home-assistant") return JSON.stringify([this._registryCounts, this._stateSignature(e.haCoreUpdate), this._stateSignature(e.supervisorUpdate), this._stateSignature(e.haOsUpdate), this._stateSignature(e.backupStatus)]);
+		if (id === "home-assistant") return JSON.stringify([this._registryCounts, this._stateSignature(e.haCoreUpdate), this._stateSignature(e.supervisorUpdate), this._stateSignature(e.haOsUpdate), this._stateSignature(e.backupStatus), this._coreUptimeEntity(), this._stateSignature(this._coreUptimeEntity())]);
 		if (id === "system") return JSON.stringify([this._stateSignature(e.cpu), this._stateSignature(e.memory), this._stateSignature(e.disk), this._stateSignature(e.database), this._stateSignature(e.ipv4), this._stateSignature(e.uptime), this._metricHistory.loadedAt,this._containerRecorderMetrics.loadedAt]);
 		if (id === "network") return JSON.stringify([
 			...this._systemMonitorNetworks().flatMap(([, values]) => [this._stateSignature(values.networkIn), this._stateSignature(values.networkOut)]),
@@ -1963,6 +1963,21 @@ class HaServerHealthCard extends HTMLElement {
 		return this._hass?.config?.components?.includes("hassio") === true;
 	}
 
+	_coreUptimeEntity() {
+		return this._discoverEntitiesFromRegistry().coreUptime || null;
+	}
+
+	_coreUptimeTile() {
+		const entityId = this._coreUptimeEntity();
+		if (!entityId || !this._stateValue(entityId)) return "";
+		return this._optionalIntegrationTile(
+			"mdi:clock-outline", this._t("labels.uptime"),
+			this._formatUptime(entityId), entityId,
+			"/config/integrations/integration/uptime",
+			this._t("labels.uptimeIntegrationUnavailable"),
+		);
+	}
+
 	_renderHomeAssistant(counts = this._instanceCounts()) {
 		const unavailableStats = this._unavailableEntityStats(counts);
 		const configurationStats = [
@@ -1987,6 +2002,7 @@ class HaServerHealthCard extends HTMLElement {
 			<div class="version-grid">
 				${this._versionTile("mdi:home-assistant", this._t("labels.haCore"), this._entities.haCoreUpdate, this._hass?.config?.version)}
 				${this._hasSupervisor() ? "" : this._installationTile()}
+				${this._hasSupervisor() ? "" : this._coreUptimeTile()}
 				${this._hasSupervisor() ? this._versionTile("mdi:shield-home", this._t("labels.supervisor"), this._entities.supervisorUpdate) : ""}
 				${this._hasSupervisor() ? this._versionTile("mdi:harddisk", this._t("labels.haOs"), this._entities.haOsUpdate) : ""}
 			</div>
@@ -2009,6 +2025,10 @@ class HaServerHealthCard extends HTMLElement {
 		];
 		const core = this._containerRecorderMetrics.core;
 		const supervisor = this._containerRecorderMetrics.supervisor;
+		const coreMetrics = [
+			[core?.cpuEntity, "mdi:cpu-64-bit", this._t("labels.cpu"), "blue"],
+			[core?.ramEntity, "mdi:memory", this._t("labels.memory"), "purple"],
+		].filter(([entityId]) => entityId && this._state(entityId));
 		const hostGroup = `
 			<div class="system-metric-group">
 				<div class="instance-group-title">${this._escape(this._t("labels.host"))}</div>
@@ -2020,24 +2040,21 @@ class HaServerHealthCard extends HTMLElement {
 					${this._optionalIntegrationTile("mdi:clock-outline", this._t("labels.uptime"), this._formatUptime(this._entities.uptime), this._entities.uptime, "/config/integrations/integration/systemmonitor", this._t("labels.systemMonitorUnavailable"))}
 				</div>
 			</div>`;
-		const coreGroup = core ? `
+		const coreGroup = coreMetrics.length || (this._hasSupervisor() && core) ? `
 			<div class="system-metric-group">
 				<div class="instance-group-title">${this._escape(this._t("labels.homeAssistantCore"))}</div>
 				<div class="resource-grid core-resource-grid">
-					${[
-						[core.cpuEntity, "mdi:cpu-64-bit", this._t("labels.cpu"), "blue"],
-						[core.ramEntity, "mdi:memory", this._t("labels.memory"), "purple"],
-					].map(([entityId, icon, label, tone]) => this._miniGraphTile(
+					${coreMetrics.map(([entityId, icon, label, tone]) => this._miniGraphTile(
 						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: true, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" },
 					)).join("")}
-					${this._optionalIntegrationTile(
+					${this._hasSupervisor() ? this._optionalIntegrationTile(
 						"mdi:clock-outline",
 						this._t("labels.uptime"),
 						this._formatUptime(this._discoverEntitiesFromRegistry().coreUptime),
 						this._discoverEntitiesFromRegistry().coreUptime,
 						"/config/integrations/integration/uptime",
 						this._t("labels.uptimeIntegrationUnavailable"),
-					)}
+					) : ""}
 				</div>
 			</div>` : "";
 		const supervisorGroup = supervisor ? `
@@ -2067,7 +2084,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_installationTile() {
-		return `<div class="version-tile installation-tile"><ha-icon icon="mdi:docker"></ha-icon><span><small>${this._escape(this._t("labels.installation"))}</small><strong>${this._escape(this._t("labels.container"))}</strong><em aria-hidden="true">&nbsp;</em></span></div>`;
+		return `<div class="version-tile installation-tile"><ha-icon icon="mdi:docker"></ha-icon><span><small>${this._escape(this._t("labels.installation"))}</small><strong>${this._escape(this._t("labels.container"))}</strong></span></div>`;
 	}
 
 	_versionTile(icon, label, entityId, installedFallback = null) {
@@ -2075,10 +2092,11 @@ class HaServerHealthCard extends HTMLElement {
 		const installed = installedFallback || state?.attributes?.installed_version || "--";
 		const latest = state?.attributes?.latest_version || "--";
 		const updateAvailable = state?.state === "on";
+		const showStatus = this._hasSupervisor() || state?.state === "on" || state?.state === "off";
 		const status = updateAvailable
 			? `${this._t("labels.updateAvailable")}: ${latest}`
 			: this._t("labels.upToDate");
-		return `<button type="button" class="version-tile ${updateAvailable ? "has-update" : "is-current"}"${entityId ? ` data-more-info="${this._escape(entityId)}"` : ""}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong>${this._escape(installed)}</strong><em>${this._escape(status)}</em></span></button>`;
+		return `<button type="button" class="version-tile ${updateAvailable ? "has-update" : "is-current"}"${entityId ? ` data-more-info="${this._escape(entityId)}"` : ""}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong>${this._escape(installed)}</strong>${showStatus ? `<em>${this._escape(status)}</em>` : ""}</span></button>`;
 	}
 
 	_isValidEntityId(entityId) {
