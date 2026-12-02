@@ -98,7 +98,7 @@ System Monitor availability depends on the Home Assistant installation method an
 
 ### Uptime integration
 
-The Uptime integration provides **Home Assistant Core uptime** independently of Supervisor. On Home Assistant OS, it is displayed in the System section. On installations without Supervisor, it appears in the Home Assistant section when an enabled Uptime entity is available.
+The Uptime integration provides **Home Assistant Core uptime** independently of Supervisor. It appears in the Home Assistant section when an enabled Uptime entity is available.
 
 This differs from the host uptime supplied by System Monitor:
 
@@ -273,11 +273,22 @@ Database variation compares the current database size with its earliest availabl
 
 #### Entity overrides
 
-Entity discovery is enabled by default. Use the following options only when automatic discovery selects the wrong entity or when a custom sensor should be used.
+Entity discovery is enabled by default. The visual editor displays the effective automatically detected entity directly in each picker and labels it **Automatic**. Selecting another compatible entity creates an **Override**, which always takes priority. Clearing the picker removes the YAML key and immediately restores automatic discovery.
+
+Overrides are grouped in the visual editor by the card section they affect:
+
+- **System > Host**: CPU, memory, disk usage, IPv4, and host uptime
+- **System > Home Assistant Core**: Core CPU, memory, and uptime
+- **Network**: download and upload throughput
+
+The picker filters available entities by the expected metric type. CPU, memory, and disk expect percentage sensors; uptime accepts timestamp, duration, or uptime sensors; Network accepts compatible data-rate or data-size sensors.
 
 | Option | Type | Default | Expected entity |
 |---|---|---|---|
-| `cpu_entity` | entity ID | Auto-detected | CPU usage sensor, normally `%`. |
+| `core_cpu_entity` | entity ID | Auto-detected | Home Assistant Core CPU usage sensor in `%`. |
+| `core_memory_entity` | entity ID | Auto-detected | Home Assistant Core memory usage sensor in `%`. |
+| `core_uptime_entity` | entity ID | Auto-detected | Home Assistant Core start timestamp or duration sensor. |
+| `cpu_entity` | entity ID | Auto-detected | Host CPU usage sensor, normally `%`. |
 | `memory_entity` | entity ID | Auto-detected | Memory usage sensor, normally `%`. |
 | `disk_entity` | entity ID | Auto-detected | Primary disk usage sensor, normally `%`. |
 | `database_entity` | entity ID | Auto-detected | Home Assistant database-size sensor with a data-size unit. |
@@ -293,7 +304,18 @@ Entity discovery is enabled by default. Use the following options only when auto
 | `last_backup_size_entity` | entity ID | Auto-detected | Latest successful automatic-backup size entity. |
 | `next_backup_entity` | entity ID | Auto-detected | Next scheduled automatic-backup date entity. |
 
-Entity overrides are supported in YAML even though they are not currently exposed in the visual editor.
+All options remain available in YAML. Empty or automatically detected values are not written to the YAML configuration.
+
+Example for a Home Assistant Container installation using custom Core and Network sensors:
+
+```yaml
+type: custom:ha-server-health-card
+core_cpu_entity: sensor.docker_home_assistant_cpu
+core_memory_entity: sensor.docker_home_assistant_memory
+core_uptime_entity: sensor.home_assistant_started
+network_in_entity: sensor.router_download_speed
+network_out_entity: sensor.router_upload_speed
+```
 
 ## ❤️ Health analysis
 
@@ -344,7 +366,7 @@ The Entities summary displays the effective number of unavailable entities after
 
 ## 🖥️ System
 
-The System section combines data from several sources. System Monitor supplies host CPU, memory, disk usage, IPv4 address, and host uptime. With Supervisor, the Uptime integration also supplies Core uptime here. When matching Recorder statistics are available, the card displays CPU and RAM usage for Home Assistant Core and Supervisor. Core CPU and RAM tiles are hidden individually if their metrics are missing; an empty Core group is hidden on Container installations. System Monitor host metrics are not substituted for Core container metrics.
+The System section combines data from several sources. System Monitor supplies host CPU, memory, disk usage, IPv4 address, and host uptime. The Uptime integration supplies Core uptime here on both Home Assistant OS and Container installations. When matching Recorder statistics are available, the card displays CPU and RAM usage for Home Assistant Core and Supervisor. Core CPU and RAM tiles are hidden individually if their metrics are missing; an empty Core group is hidden on Container installations. System Monitor host metrics are not substituted for Core container metrics.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
@@ -360,7 +382,7 @@ The card automatically discovers network sensors exposed by System Monitor and f
 | ----------- | ---------- |
 | <img width="503" height="111" alt="image" src="https://github.com/user-attachments/assets/86427618-672f-4320-80f3-56c5bda73da7" /> | <img width="503" height="108" alt="image" src="https://github.com/user-attachments/assets/16a3f2b1-bad1-4194-af35-ce5b123c0130" /> |
 
-Network speeds are normalized for display when compatible units are available.
+Automatically detected System Monitor network speeds are normalized to `KB/s` when compatible units are available. Manually selected Network overrides keep the selected entity’s native value and unit, such as `Mbit/s`. 
 
 ## 💾 Storage
 
