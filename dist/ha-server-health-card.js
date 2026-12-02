@@ -450,6 +450,55 @@ function safeToken(value, allowed, fallback = "") {
 	return allowed.includes(token) ? token : fallback;
 }
 
+function parseIpv4Address(value) {
+	const text = String(value ?? "").trim();
+	const parts = text.split(".");
+	if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return null;
+	const octets = parts.map(Number);
+	return octets.every((octet) => octet >= 0 && octet <= 255) ? octets : null;
+}
+
+function ipv4AddressType(value) {
+	const octets = parseIpv4Address(value);
+	if (!octets) return "invalid";
+	const [first, second] = octets;
+	if (first === 127) return "loopback";
+	if (first === 169 && second === 254) return "link-local";
+	if (first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168)) return "private";
+	return "public";
+}
+
+function networkInterfaceType(name) {
+	const value = String(name ?? "").toLowerCase();
+	if (/^(lo|docker\d*|hassio|veth.*|br-.*|virbr\d*|dummy\d*)$/.test(value)) return "virtual";
+	if (/^(tailscale|tun|tap|wg)/.test(value)) return "vpn";
+	if (/^(eth|en)/.test(value)) return "ethernet";
+	if (/^(wlan|wlp|wl)/.test(value)) return "wifi";
+	return "other";
+}
+
+function scoreIpv4Candidate(name, values, states) {
+	const entityId = values?.ipv4;
+	const stateValue = entityId ? states?.[entityId]?.state : null;
+	const addressType = ipv4AddressType(stateValue);
+	const interfaceType = networkInterfaceType(name);
+	if (!entityId || ["invalid", "loopback", "link-local"].includes(addressType) || interfaceType === "virtual") return null;
+	let score = addressType === "private" ? 100 : 20;
+	if (interfaceType === "ethernet") score += 40;
+	else if (interfaceType === "wifi") score += 35;
+	else if (interfaceType === "vpn") score -= 50;
+	if (values.networkIn && values.networkOut) score += 20;
+	else if (values.networkIn || values.networkOut) score += 10;
+	return { name, entityId, score };
+}
+
+function selectIpv4Candidate(networks, states) {
+	return Object.entries(networks ?? {})
+		.map(([name, values]) => scoreIpv4Candidate(name, values, states))
+		.filter(Boolean)
+		.sort((left, right) => right.score - left.score || left.name.localeCompare(right.name))[0] ?? null;
+}
+
 const MAX_UNAVAILABLE_PATTERNS = 100;
 const MAX_UNAVAILABLE_PATTERN_LENGTH = 128;
 
@@ -763,10 +812,12 @@ class HaServerHealthCard extends HTMLElement {
 				if (isBackupSize && (key === "last_successful_automatic_backup_size" || isBackupDevice)) result.lastBackupSize ??= entry.entity_id;
 			}
 		}
-		const physical = Object.keys(result.networks).filter((name) => !/^(lo|docker\d*|hassio|veth.*|br-.*|virbr\d*|dummy\d*)$/i.test(name));
+		const physical = Object.keys(result.networks).filter((name) => networkInterfaceType(name) !== "virtual");
 		const selectedInterface = physical.find((name) => result.networks[name].networkIn || result.networks[name].networkOut)
 			|| Object.keys(result.networks).find((name) => result.networks[name].networkIn || result.networks[name].networkOut);
 		if (selectedInterface) Object.assign(result, result.networks[selectedInterface], { networkInterface: selectedInterface });
+		const selectedIpv4 = selectIpv4Candidate(result.networks, states);
+		if (selectedIpv4) Object.assign(result, { ipv4: selectedIpv4.entityId, ipv4Interface: selectedIpv4.name });
 		const rootMount = result.disks["/"] ? "/" : Object.keys(result.disks)[0];
 		if (rootMount) result.disk = result.disks[rootMount].disk_use_percent || result.disks[rootMount].disk_use || result.disks[rootMount].disk_free;
 		for (const id of new Set([...Object.keys(states), ...registry.map((entry) => entry.entity_id)])) {
@@ -1990,8 +2041,12 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_networkInterface() {
-		const discoveredInterface = this._discoverEntitiesFromRegistry().networkInterface;
-		if (discoveredInterface) return discoveredInterface;
+		const discovered = this._discoverEntitiesFromRegistry();
+		const configuredIpv4 = this._config?.ipv4_entity;
+		const ipv4Interface = this._networkEntityInterface(configuredIpv4 || this._entities.ipv4);
+		if (ipv4Interface) return ipv4Interface;
+		if (discovered.ipv4Interface) return discovered.ipv4Interface;
+		if (discovered.networkInterface) return discovered.networkInterface;
 		const entityIds = [this._entities.networkIn, this._entities.networkOut, this._entities.ipv4].filter(Boolean);
 		for (const entityId of entityIds) {
 			const objectId = entityId.split(".")[1] || "";
@@ -3628,9 +3683,16 @@ class HaServerHealthCardEditor extends HTMLElement {
 				(result.disks[mount] ??= {})[key] ??= entry.entity_id;
 			}
 		}
-		const physical = Object.keys(result.networks).filter((name) => !/^(lo|docker\d*|hassio|veth.*|br-.*|virbr\d*|dummy\d*)$/i.test(name));
+		const physical = Object.keys(result.networks).filter((name) => networkInterfaceType(name) !== "virtual");
 		const iface = physical.find((name) => result.networks[name].network_in_entity || result.networks[name].network_out_entity) || Object.keys(result.networks).find((name) => result.networks[name].network_in_entity || result.networks[name].network_out_entity);
 		if (iface) Object.assign(result, result.networks[iface]);
+		const editorNetworks = Object.fromEntries(Object.entries(result.networks).map(([name, values]) => [name, {
+			ipv4: values.ipv4_entity,
+			networkIn: values.network_in_entity,
+			networkOut: values.network_out_entity,
+		}]));
+		const selectedIpv4 = selectIpv4Candidate(editorNetworks, states);
+		if (selectedIpv4) result.ipv4_entity = selectedIpv4.entityId;
 		const root = result.disks["/"] || Object.values(result.disks)[0];
 		if (root) result.disk_entity = root.disk_use_percent || root.disk_use || root.disk_free;
 		if (coreCandidates.cpu.length === 1) result.core_cpu_entity = coreCandidates.cpu[0];
