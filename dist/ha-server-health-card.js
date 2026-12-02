@@ -137,6 +137,15 @@ const TRANSLATIONS = {
 		ramShort: "RAM",
 	},
 	editor: {
+		entityOverrides: "Entity overrides",
+		entityOverridesHelp: "Manual selection takes priority over automatic discovery. Leave a field empty to keep automatic detection.",
+		automaticMode: "Automatic",
+		overrideMode: "Override",
+		coreCpuEntity: "Core CPU entity (%)",
+		coreMemoryEntity: "Core memory entity (%)",
+		coreUptimeEntity: "Core uptime entity (Timestamp / Duration)",
+		hostEntities: "Host",
+		coreEntities: "Home Assistant Core",
 		title: "Card title",
 		language: "Language",
 		auto: "Automatic",
@@ -190,14 +199,14 @@ const TRANSLATIONS = {
 		entities: "Entities",
 		moveUp: "Move up",
 		moveDown: "Move down",
-		cpuEntity: "CPU entity",
-		memoryEntity: "Memory entity",
-		diskEntity: "Disk usage entity",
+		cpuEntity: "CPU entity (%)",
+		memoryEntity: "Memory entity (%)",
+		diskEntity: "Disk usage entity (%)",
 		databaseEntity: "Database size entity",
-		uptimeEntity: "Uptime entity",
-		ipv4Entity: "IPv4 entity",
-		networkInEntity: "Network download entity",
-		networkOutEntity: "Network upload entity",
+		uptimeEntity: "Uptime entity (Timestamp / Duration)",
+		ipv4Entity: "IPv4 entity (Text)",
+		networkInEntity: "Network download entity (Data rate)",
+		networkOutEntity: "Network upload entity (Data rate)",
 		haCoreUpdateEntity: "HA Core update entity",
 		supervisorUpdateEntity: "Supervisor update entity",
 		haOsUpdateEntity: "HA OS update entity",
@@ -332,6 +341,15 @@ const TRANSLATIONS = {
 		ramShort: "RAM",
 	},
 	editor: {
+		entityOverrides: "Remplacement des entités",
+		entityOverridesHelp: "La sélection manuelle est prioritaire sur la détection automatique. Laissez un champ vide pour conserver la détection automatique.",
+		automaticMode: "Automatique",
+		overrideMode: "Forcé manuellement",
+		coreCpuEntity: "Entité CPU Core (%)",
+		coreMemoryEntity: "Entité mémoire Core (%)",
+		coreUptimeEntity: "Entité disponibilité Core (Horodatage / Durée)",
+		hostEntities: "Hôte",
+		coreEntities: "Home Assistant Core",
 		title: "Titre de la carte",
 		language: "Langue",
 		auto: "Automatique",
@@ -385,14 +403,14 @@ const TRANSLATIONS = {
 		entities: "Entités",
 		moveUp: "Monter",
 		moveDown: "Descendre",
-		cpuEntity: "Entité CPU",
-		memoryEntity: "Entité mémoire",
-		diskEntity: "Entité utilisation disque",
+		cpuEntity: "Entité CPU (%)",
+		memoryEntity: "Entité mémoire (%)",
+		diskEntity: "Entité utilisation disque (%)",
 		databaseEntity: "Entité taille de la base de données",
-		uptimeEntity: "Entité disponibilité",
-		ipv4Entity: "Entité IPv4",
-		networkInEntity: "Entité trafic entrant",
-		networkOutEntity: "Entité trafic sortant",
+		uptimeEntity: "Entité disponibilité (Horodatage / Durée)",
+		ipv4Entity: "Entité IPv4 (Texte)",
+		networkInEntity: "Entité trafic entrant (Débit de données)",
+		networkOutEntity: "Entité trafic sortant (Débit de données)",
 		haCoreUpdateEntity: "Entité de mise à jour HA Core",
 		supervisorUpdateEntity: "Entité de mise à jour Supervisor",
 		haOsUpdateEntity: "Entité de mise à jour HA OS",
@@ -662,7 +680,7 @@ class HaServerHealthCard extends HTMLElement {
 		const discovered = this._discoverEntitiesFromRegistry();
 		const keys = [
 			"cpu", "memory", "disk", "database", "uptime", "ipv4",
-			"networkIn", "networkOut",
+			"coreCpu", "coreMemory", "coreUptime", "networkIn", "networkOut",
 			"haCoreUpdate", "supervisorUpdate", "haOsUpdate",
 			"backupStatus", "lastBackup", "nextBackup", "lastBackupSize",
 		];
@@ -1692,7 +1710,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_updateSystemInfoValues() {
-		const coreUptime = this._discoverEntitiesFromRegistry().coreUptime;
+		const coreUptime = this._coreUptimeEntity();
 		const values = new Map([
 			[this._entities.ipv4, this._formatEntity(this._entities.ipv4, { raw: true })],
 			[this._entities.uptime, this._formatUptime(this._entities.uptime)],
@@ -1720,8 +1738,9 @@ class HaServerHealthCard extends HTMLElement {
 	_sectionSignature(id) {
 		const e = this._entities;
 		if (id === "home-assistant") return JSON.stringify([this._registryCounts, this._stateSignature(e.haCoreUpdate), this._stateSignature(e.supervisorUpdate), this._stateSignature(e.haOsUpdate), this._stateSignature(e.backupStatus), this._coreUptimeEntity(), this._stateSignature(this._coreUptimeEntity())]);
-		if (id === "system") return JSON.stringify([this._stateSignature(e.cpu), this._stateSignature(e.memory), this._stateSignature(e.disk), this._stateSignature(e.database), this._stateSignature(e.ipv4), this._stateSignature(e.uptime), this._metricHistory.loadedAt,this._containerRecorderMetrics.loadedAt]);
+		if (id === "system") return JSON.stringify([this._stateSignature(e.cpu), this._stateSignature(e.memory), this._stateSignature(e.disk), this._stateSignature(e.database), this._stateSignature(e.ipv4), this._stateSignature(e.uptime), this._stateSignature(e.coreCpu), this._stateSignature(e.coreMemory), this._stateSignature(e.coreUptime), this._metricHistory.loadedAt,this._containerRecorderMetrics.loadedAt]);
 		if (id === "network") return JSON.stringify([
+			this._stateSignature(e.networkIn), this._stateSignature(e.networkOut),
 			...this._systemMonitorNetworks().flatMap(([, values]) => [this._stateSignature(values.networkIn), this._stateSignature(values.networkOut)]),
 			this._metricHistory.loadedAt,
 		]);
@@ -1801,6 +1820,11 @@ class HaServerHealthCard extends HTMLElement {
 		return `<span class="section-summary-item ${level}"><b>${this._escape(label)}</b> ${this._escape(value)}</span>`;
 	}
 
+	_formatNetworkEntityRate(entityId, manual = false) {
+		if (!manual) return this._formatNetworkRate(entityId);
+		return this._formatEntity(entityId, { decimals: 2 });
+	}
+
 	_formatNetworkRate(entityId) {
 		const state = this._state(entityId);
 		const raw = this._numericState(entityId);
@@ -1834,12 +1858,13 @@ class HaServerHealthCard extends HTMLElement {
 			}).join("")}</span>`;
 		}
 		if (id === "network") {
-			const interfaces = this._systemMonitorNetworks();
+			const overridden = Boolean(this._config?.network_in_entity || this._config?.network_out_entity);
+			const interfaces = overridden ? [] : this._systemMonitorNetworks();
 			const items = interfaces.length ? interfaces.map(([name, values]) => {
 				const download = this._formatNetworkRate(values.networkIn);
 				const upload = this._formatNetworkRate(values.networkOut);
 				return `<span class="network-summary-interface"><b>${this._escape(name)}:</b><span class="network-summary-download"><i>↓</i><strong>${this._escape(download)}</strong></span><span class="network-summary-upload"><i>↑</i><strong>${this._escape(upload)}</strong></span></span>`;
-			}).join("") : `${this._summaryItem("↓", this._formatNetworkRate(this._entities.networkIn))}${this._summaryItem("↑", this._formatNetworkRate(this._entities.networkOut))}`;
+			}).join("") : `${this._summaryItem("↓", this._formatNetworkEntityRate(this._entities.networkIn, Boolean(this._config?.network_in_entity)))}${this._summaryItem("↑", this._formatNetworkEntityRate(this._entities.networkOut, Boolean(this._config?.network_out_entity)))}`;
 			return `<span class="section-summary network-section-summary" data-section-summary="${id}">${items}</span>`;
 		}
 		if (id === "database") {
@@ -1945,6 +1970,25 @@ class HaServerHealthCard extends HTMLElement {
 			.sort(([left], [right]) => left.localeCompare(right));
 	}
 
+	_networkEntityInterface(entityId) {
+		if (!entityId) return "";
+		const discovered = this._discoverEntitiesFromRegistry().networks || {};
+		for (const [name, values] of Object.entries(discovered)) {
+			if (values.networkIn === entityId || values.networkOut === entityId || values.ipv4 === entityId) return name;
+		}
+		const objectId = entityId.split(".")[1] || "";
+		for (const pattern of [/throughput_network_(?:in|out)_(.+)$/i, /network_throughput_(?:in|out)_(.+)$/i, /network_(?:in|out)_(.+)$/i, /ipv4_address_(.+)$/i]) {
+			const match = objectId.match(pattern);
+			if (match?.[1]) return match[1];
+		}
+		return "";
+	}
+
+	_networkTileLabel(label, entityId) {
+		const name = this._networkEntityInterface(entityId);
+		return name ? `${label} (${name})` : label;
+	}
+
 	_networkInterface() {
 		const discoveredInterface = this._discoverEntitiesFromRegistry().networkInterface;
 		if (discoveredInterface) return discoveredInterface;
@@ -1964,7 +2008,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_coreUptimeEntity() {
-		return this._discoverEntitiesFromRegistry().coreUptime || null;
+		return this._entities.coreUptime || this._discoverEntitiesFromRegistry().coreUptime || null;
 	}
 
 	_coreUptimeTile() {
@@ -2002,7 +2046,6 @@ class HaServerHealthCard extends HTMLElement {
 			<div class="version-grid">
 				${this._versionTile("mdi:home-assistant", this._t("labels.haCore"), this._entities.haCoreUpdate, this._hass?.config?.version)}
 				${this._hasSupervisor() ? "" : this._installationTile()}
-				${this._hasSupervisor() ? "" : this._coreUptimeTile()}
 				${this._hasSupervisor() ? this._versionTile("mdi:shield-home", this._t("labels.supervisor"), this._entities.supervisorUpdate) : ""}
 				${this._hasSupervisor() ? this._versionTile("mdi:harddisk", this._t("labels.haOs"), this._entities.haOsUpdate) : ""}
 			</div>
@@ -2026,8 +2069,8 @@ class HaServerHealthCard extends HTMLElement {
 		const core = this._containerRecorderMetrics.core;
 		const supervisor = this._containerRecorderMetrics.supervisor;
 		const coreMetrics = [
-			[core?.cpuEntity, "mdi:cpu-64-bit", this._t("labels.cpu"), "blue"],
-			[core?.ramEntity, "mdi:memory", this._t("labels.memory"), "purple"],
+			[this._entities.coreCpu || core?.cpuEntity, "mdi:cpu-64-bit", this._t("labels.cpu"), "blue", Boolean(this._entities.coreCpu)],
+			[this._entities.coreMemory || core?.ramEntity, "mdi:memory", this._t("labels.memory"), "purple", Boolean(this._entities.coreMemory)],
 		].filter(([entityId]) => entityId && this._state(entityId));
 		const hostGroup = `
 			<div class="system-metric-group">
@@ -2040,18 +2083,19 @@ class HaServerHealthCard extends HTMLElement {
 					${this._optionalIntegrationTile("mdi:clock-outline", this._t("labels.uptime"), this._formatUptime(this._entities.uptime), this._entities.uptime, "/config/integrations/integration/systemmonitor", this._t("labels.systemMonitorUnavailable"))}
 				</div>
 			</div>`;
-		const coreGroup = coreMetrics.length || (this._hasSupervisor() && core) ? `
+		const coreUptimeEntity = this._coreUptimeEntity();
+		const coreGroup = coreMetrics.length || coreUptimeEntity || (this._hasSupervisor() && core) ? `
 			<div class="system-metric-group">
 				<div class="instance-group-title">${this._escape(this._t("labels.homeAssistantCore"))}</div>
 				<div class="resource-grid core-resource-grid">
-					${coreMetrics.map(([entityId, icon, label, tone]) => this._miniGraphTile(
-						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: true, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" },
+					${coreMetrics.map(([entityId, icon, label, tone, manual]) => this._miniGraphTile(
+						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: !manual, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" },
 					)).join("")}
-					${this._hasSupervisor() ? this._optionalIntegrationTile(
+					${coreUptimeEntity ? this._optionalIntegrationTile(
 						"mdi:clock-outline",
 						this._t("labels.uptime"),
-						this._formatUptime(this._discoverEntitiesFromRegistry().coreUptime),
-						this._discoverEntitiesFromRegistry().coreUptime,
+						this._formatUptime(coreUptimeEntity),
+						coreUptimeEntity,
 						"/config/integrations/integration/uptime",
 						this._t("labels.uptimeIntegrationUnavailable"),
 					) : ""}
@@ -2136,10 +2180,10 @@ class HaServerHealthCard extends HTMLElement {
 
 	async _loadMetricHistory() {
 		if (!this._hass?.callApi) return;
-		const networkEntityIds = this._systemMonitorNetworks().flatMap(([, values]) => [values.networkIn, values.networkOut]);
+		const networkEntityIds = [...this._systemMonitorNetworks().flatMap(([, values]) => [values.networkIn, values.networkOut]), this._entities.networkIn, this._entities.networkOut];
 		const entityIds = [...new Set([
 			this._entities.cpu, this._entities.memory, this._entities.disk, this._entities.database,
-			...networkEntityIds,
+			this._entities.coreCpu, this._entities.coreMemory, ...networkEntityIds,
 		].filter((id) => this._isValidEntityId(id)))];
 		if (!entityIds.length) return;
 		const key = entityIds.join("|");
@@ -2386,7 +2430,8 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_renderNetwork() {
-		const interfaces = this._systemMonitorNetworks();
+		const overridden = Boolean(this._config?.network_in_entity || this._config?.network_out_entity);
+		const interfaces = overridden ? [] : this._systemMonitorNetworks();
 		const systemMonitorOptions = {
 			decimals: 1,
 			kilobytesPerSecond: true,
@@ -2397,18 +2442,17 @@ class HaServerHealthCard extends HTMLElement {
 			? interfaces.map(([name, values]) => `
 				<div class="network-interface" data-network-interface="${this._escape(name)}">
 					<div class="traffic-grid">
-						${this._miniGraphTile("mdi:download", `${this._t("labels.download")} (${this._escape(name)})`, values.networkIn, { ...systemMonitorOptions, tone: "green" })}
-						${this._miniGraphTile("mdi:upload", `${this._t("labels.upload")} (${this._escape(name)})`, values.networkOut, { ...systemMonitorOptions, tone: "blue" })}
+						${this._miniGraphTile("mdi:download", this._networkTileLabel(this._t("labels.download"), values.networkIn), values.networkIn, { ...systemMonitorOptions, tone: "green" })}
+						${this._miniGraphTile("mdi:upload", this._networkTileLabel(this._t("labels.upload"), values.networkOut), values.networkOut, { ...systemMonitorOptions, tone: "blue" })}
 					</div>
 				</div>
 			`).join("")
 			: `<div class="traffic-grid">
-				${this._miniGraphTile("mdi:download", this._t("labels.download"), this._entities.networkIn, { ...systemMonitorOptions, tone: "green" })}
-				${this._miniGraphTile("mdi:upload", this._t("labels.upload"), this._entities.networkOut, { ...systemMonitorOptions, tone: "blue" })}
+				${this._miniGraphTile("mdi:download", this._networkTileLabel(this._t("labels.download"), this._entities.networkIn), this._entities.networkIn, { ...systemMonitorOptions, kilobytesPerSecond: !this._config?.network_in_entity, tone: "green" })}
+				${this._miniGraphTile("mdi:upload", this._networkTileLabel(this._t("labels.upload"), this._entities.networkOut), this._entities.networkOut, { ...systemMonitorOptions, kilobytesPerSecond: !this._config?.network_out_entity, tone: "blue" })}
 			</div>`;
 		return this._renderSection("network", "mdi:lan", this._t("sections.network"), `<div class="network-interfaces">${rows}</div>`, this._sectionSummary("network"));
 	}
-
 	_updateRegistryEntry(entityId) {
 		return this._entityRegistry.find((entry) => entry.entity_id === entityId)
 			|| this._hass?.entities?.[entityId]
@@ -3027,6 +3071,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		general: "mdi:cog-outline",
 		layout: "mdi:view-dashboard-edit-outline",
 		health: "mdi:heart-pulse",
+		entities: "mdi:tune-variant",
 	};
 
 	static DEFAULTS = DEFAULT_CONFIG;
@@ -3036,6 +3081,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this._rendered = false;
 		this._fieldDrafts = new Map();
 		this._unavailableExclusionsOpen = false;
+		this._overrideDiscovery = { loading: false, loadedFor: null, entities: [], devices: [], statisticIds: new Set(), automatic: {} };
 	}
 
 	setConfig(config) {
@@ -3049,6 +3095,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 
 	set hass(hass) {
 		this._hass = hass;
+		this._loadOverrideDiscovery();
 		if (!this._rendered && this._config) {
 			this._render();
 			this._rendered = true;
@@ -3131,10 +3178,40 @@ class HaServerHealthCardEditor extends HTMLElement {
 		}).join("");
 	}
 
+	_entityOverrideField(key, label, metric = "sensor") {
+		return `<div class="field entity-override-field"><span data-entity-override-label="${this._escape(key)}" data-base-label="${this._escape(label)}">${this._escape(label)}</span><ha-entity-picker data-config="${this._escape(key)}" data-entity-override="true" data-metric="${this._escape(metric)}" allow-custom-entity></ha-entity-picker></div>`;
+	}
+
+	_entityOverrideGroups() {
+		return [
+			{ id: "system", label: this._t("sections.system"), icon: "mdi:server", subgroups: [
+				{ label: this._t("editor.hostEntities"), fields: [
+					["cpu_entity", this._t("editor.cpuEntity"), "percent"],
+					["memory_entity", this._t("editor.memoryEntity"), "percent"],
+					["disk_entity", this._t("editor.diskEntity"), "percent"],
+					["ipv4_entity", this._t("editor.ipv4Entity"), "text"],
+					["uptime_entity", this._t("editor.uptimeEntity"), "uptime"],
+				] },
+				{ label: this._t("editor.coreEntities"), fields: [
+					["core_cpu_entity", this._t("editor.coreCpuEntity"), "percent"],
+					["core_memory_entity", this._t("editor.coreMemoryEntity"), "percent"],
+					["core_uptime_entity", this._t("editor.coreUptimeEntity"), "uptime"],
+				] },
+			] },
+			{ id: "network", label: this._t("sections.network"), icon: "mdi:lan", fields: [
+				["network_in_entity", this._t("editor.networkInEntity"), "network"],
+				["network_out_entity", this._t("editor.networkOutEntity"), "network"],
+			] },
+		];
+	}
+	_renderEntityOverrides() {
+		return `<details class="section entity-overrides-section">${this._sectionSummary(HaServerHealthCardEditor.SECTION_ICONS.entities, this._t("editor.entityOverrides"))}<div class="section-content"><p class="entity-overrides-help">${this._escape(this._t("editor.entityOverridesHelp"))}</p><div class="entity-override-groups">${this._entityOverrideGroups().map((group) => `<details class="entity-override-group" data-override-group="${this._escape(group.id)}"><summary><span class="section-title"><ha-icon icon="${this._escape(group.icon)}"></ha-icon>${this._escape(group.label)}</span></summary><div class="entity-override-fields">${group.subgroups ? group.subgroups.map((subgroup) => `<div class="entity-override-subgroup"><div class="entity-override-subgroup-title">${this._escape(subgroup.label)}</div>${subgroup.fields.map(([key, label, metric]) => this._entityOverrideField(key, label, metric)).join("")}</div>`).join("") : group.fields.map(([key, label, metric]) => this._entityOverrideField(key, label, metric)).join("")}</div></details>`).join("")}</div></div></details>`;
+	}
+
 	_render() {
 		if (!this._config) return;
 		this.innerHTML=`<style>
-			.editor{display:grid;gap:12px;padding:8px 0}details.section{overflow:hidden;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px)}summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;color:var(--primary-text-color);font-size:16px;font-weight:600;cursor:pointer;list-style:none;user-select:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--secondary-text-color);border-bottom:2px solid var(--secondary-text-color);transform:rotate(45deg)}details[open] summary::after{transform:rotate(225deg)}details[open] summary{border-bottom:1px solid var(--divider-color)}.section-title{display:flex;align-items:center;gap:10px}.section-title ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}.section-content{display:grid;gap:14px;padding:16px}.field,label{display:grid;min-width:0;gap:6px;color:var(--secondary-text-color);font-size:12px}select,input{box-sizing:border-box;width:100%;min-height:42px;padding:8px 10px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit}select{width:auto;min-height:32px;padding:4px 6px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit;font-size:11px}input::placeholder{color:var(--secondary-text-color);opacity:.65}ha-selector{display:block;width:100%;min-height:42px}.layout-options{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--divider-color)}.health-analysis-content{display:grid;gap:14px}.health-analysis-separator{height:1px;background:var(--divider-color)}.health-fields{display:grid;gap:14px}.health-fields.disabled{opacity:.45;pointer-events:none}.health-thresholds{display:grid;gap:8px}.variation-thresholds{padding-top:12px;border-top:1px solid var(--divider-color)}.health-thresholds-title{color:var(--primary-text-color);font-size:13px;font-weight:600}.health-thresholds-grid{display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(2,minmax(86px,1fr));gap:8px 10px;align-items:end}.health-thresholds-head{color:var(--secondary-text-color);font-size:11px;font-weight:600;text-align:center}.health-metric-label{align-self:center;color:var(--primary-text-color);font-size:13px}.unavailable-metric-label{display:flex;align-items:center;justify-content:space-between;gap:6px}.unavailable-mode-select{width:auto;max-width:105px}.number-field{gap:5px}.health-thresholds-grid .number-field>span:first-child{display:none}.number-input-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px}.number-input-wrap input{min-width:0}.number-field.invalid input{border-color:var(--error-color,var(--red,#e34d59))}.number-field.invalid .field-suffix{color:var(--error-color,var(--red,#e34d59))}.threshold-validation{display:none;grid-column:2/-1;margin-top:-2px;color:var(--error-color,var(--red,#e34d59));font-size:10px;line-height:1.25}.threshold-validation.visible{display:block}.field-suffix{width:20px;color:var(--secondary-text-color);font-size:12px;text-align:left}.field-suffix.empty{visibility:hidden}.field-help{color:var(--secondary-text-color);font-size:11px;line-height:1.35}.health-checks{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--divider-color)}.health-checks-title{margin-bottom:2px;color:var(--primary-text-color);font-size:13px;font-weight:600}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px}.switch-label{color:var(--primary-text-color);font-size:14px}.section-order-list{display:grid;overflow:hidden;border:1px solid var(--divider-color);border-radius:10px}.section-order-item{display:grid;background:var(--ha-card-background,var(--card-background-color));border-bottom:1px solid var(--divider-color)}.section-order-item:last-child{border-bottom:0}.section-order-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:42px;padding:2px 8px}.section-icon{--mdc-icon-size:18px;color:var(--secondary-text-color)}.section-label{min-width:0;overflow:hidden;color:var(--primary-text-color);font-size:14px;text-overflow:ellipsis;white-space:nowrap}.section-order-actions{display:flex;align-items:center;gap:0}.section-move{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;border-radius:8px;color:var(--secondary-text-color);background:transparent;cursor:pointer}.section-move ha-icon{--mdc-icon-size:18px}.section-move:not(:disabled):hover,.section-move:not(:disabled):focus-visible{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 10%,transparent)}.section-move:focus-visible{outline:1px solid var(--primary-color);outline-offset:1px}.section-move:disabled{opacity:.25;cursor:default}ha-switch{flex-shrink:0}@media(max-width:480px){.health-thresholds-grid{grid-template-columns:minmax(100px,1.25fr) repeat(2,minmax(72px,1fr));gap:7px}.number-input-wrap{gap:4px}}.exclusion-panel{position:relative;overflow:hidden;margin:3px 0 8px 14px;border:1px solid color-mix(in srgb,var(--primary-color) 28%,var(--divider-color));border-radius:10px;background:color-mix(in srgb,var(--secondary-background-color,var(--secondary-background-color,#f5f5f5)) 72%,transparent)}.exclusion-context-help{margin:0;padding:0 0 2px;color:var(--secondary-text-color);font-size:11px;line-height:1.35}.exclusion-panel-head{display:grid;grid-template-columns:18px minmax(0,1fr) auto 18px;align-items:center;gap:8px;width:100%;min-height:42px;padding:8px 10px 8px 9px;border:0;color:var(--primary-text-color);background:transparent;font:inherit;text-align:left;cursor:pointer}.exclusion-panel-head .exclusion-title-icon{--mdc-icon-size:17px;color:var(--primary-color)}.exclusion-panel-head strong{overflow:hidden;font-size:12px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.exclusion-panel-head .exclusion-summary-badge{display:inline-flex;align-items:center;min-height:20px;padding:1px 7px;border-radius:999px;color:var(--secondary-text-color);background:color-mix(in srgb,var(--secondary-text-color) 12%,transparent);font-size:10px;font-weight:600;white-space:nowrap}.exclusion-panel-head .exclusion-chevron{--mdc-icon-size:17px;color:var(--secondary-text-color)}.exclusion-panel-body{display:grid;gap:10px;padding:10px 10px 11px 12px;border-top:1px solid color-mix(in srgb,var(--primary-color) 18%,var(--divider-color))}.exclusion-panel:not(.open) .exclusion-panel-body{display:none}.exclusion-subsection{display:grid;gap:6px}.exclusion-subsection-title{color:var(--secondary-text-color);font-size:11px;font-weight:600}.exclusion-entity-selector{display:block;max-height:310px;overflow:auto;overscroll-behavior:contain}.exclusion-entity-selector ha-selector{display:block}.exclusion-pattern-field input{min-height:38px}.wildcard-chip-editor{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-height:140px;overflow:auto;padding:7px;border:1px solid var(--divider-color);border-radius:8px;background:var(--ha-card-background,var(--card-background-color))}.wildcard-chip-list{display:contents}.wildcard-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:26px;padding:2px 4px 2px 8px;border-radius:999px;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-color) 12%,transparent);font-size:11px}.wildcard-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wildcard-chip button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;color:var(--secondary-text-color);background:transparent;cursor:pointer}.wildcard-chip button ha-icon{--mdc-icon-size:14px}.wildcard-chip-input{flex:1 1 145px;min-width:120px;min-height:30px!important;padding:3px 5px!important;border:0!important;outline:0;background:transparent!important}.wildcard-chip-input:focus{box-shadow:none}.wildcard-chip-editor.invalid{border-color:var(--error-color,var(--red,#e34d59))}.wildcard-pattern-error{display:none;color:var(--error-color,var(--red,#e34d59));font-size:10px;line-height:1.25}.wildcard-pattern-error.visible{display:block}</style>
+			.editor{display:grid;gap:12px;padding:8px 0}details.section{overflow:hidden;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px)}summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;color:var(--primary-text-color);font-size:16px;font-weight:600;cursor:pointer;list-style:none;user-select:none}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--secondary-text-color);border-bottom:2px solid var(--secondary-text-color);transform:rotate(45deg)}details[open] summary::after{transform:rotate(225deg)}details[open] summary{border-bottom:1px solid var(--divider-color)}.section-title{display:flex;align-items:center;gap:10px}.section-title ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}.section-content{display:grid;gap:14px;padding:16px}.field,label{display:grid;min-width:0;gap:6px;color:var(--secondary-text-color);font-size:12px}select,input{box-sizing:border-box;width:100%;min-height:42px;padding:8px 10px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit}select{width:auto;min-height:32px;padding:4px 6px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:8px;font:inherit;font-size:11px}input::placeholder{color:var(--secondary-text-color);opacity:.65}ha-selector,ha-entity-picker{display:block;width:100%;min-height:42px}.entity-override-field{min-width:0}.entity-override-field ha-entity-picker{min-width:0;max-width:100%;overflow:hidden}.entity-override-field ha-entity-picker::part(container){min-width:0;max-width:100%;overflow:hidden}.entity-override-field ha-entity-picker::part(value){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.entity-override-field ha-entity-picker::part(clear-button),.entity-override-field ha-entity-picker::part(toggle-button){flex:0 0 auto}.layout-options{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--divider-color)}.health-analysis-content{display:grid;gap:14px}.health-analysis-separator{height:1px;background:var(--divider-color)}.health-fields{display:grid;gap:14px}.health-fields.disabled{opacity:.45;pointer-events:none}.health-thresholds{display:grid;gap:8px}.variation-thresholds{padding-top:12px;border-top:1px solid var(--divider-color)}.health-thresholds-title{color:var(--primary-text-color);font-size:13px;font-weight:600}.health-thresholds-grid{display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(2,minmax(86px,1fr));gap:8px 10px;align-items:end}.health-thresholds-head{color:var(--secondary-text-color);font-size:11px;font-weight:600;text-align:center}.health-metric-label{align-self:center;color:var(--primary-text-color);font-size:13px}.unavailable-metric-label{display:flex;align-items:center;justify-content:space-between;gap:6px}.unavailable-mode-select{width:auto;max-width:105px}.number-field{gap:5px}.health-thresholds-grid .number-field>span:first-child{display:none}.number-input-wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px}.number-input-wrap input{min-width:0}.number-field.invalid input{border-color:var(--error-color,var(--red,#e34d59))}.number-field.invalid .field-suffix{color:var(--error-color,var(--red,#e34d59))}.threshold-validation{display:none;grid-column:2/-1;margin-top:-2px;color:var(--error-color,var(--red,#e34d59));font-size:10px;line-height:1.25}.threshold-validation.visible{display:block}.field-suffix{width:20px;color:var(--secondary-text-color);font-size:12px;text-align:left}.field-suffix.empty{visibility:hidden}.field-help{color:var(--secondary-text-color);font-size:11px;line-height:1.35}.health-checks{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--divider-color)}.health-checks-title{margin-bottom:2px;color:var(--primary-text-color);font-size:13px;font-weight:600}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px}.switch-label{color:var(--primary-text-color);font-size:14px}.section-order-list{display:grid;overflow:hidden;border:1px solid var(--divider-color);border-radius:10px}.section-order-item{display:grid;background:var(--ha-card-background,var(--card-background-color));border-bottom:1px solid var(--divider-color)}.section-order-item:last-child{border-bottom:0}.section-order-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:42px;padding:2px 8px}.section-icon{--mdc-icon-size:18px;color:var(--secondary-text-color)}.section-label{min-width:0;overflow:hidden;color:var(--primary-text-color);font-size:14px;text-overflow:ellipsis;white-space:nowrap}.section-order-actions{display:flex;align-items:center;gap:0}.section-move{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;border-radius:8px;color:var(--secondary-text-color);background:transparent;cursor:pointer}.section-move ha-icon{--mdc-icon-size:18px}.section-move:not(:disabled):hover,.section-move:not(:disabled):focus-visible{color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 10%,transparent)}.section-move:focus-visible{outline:1px solid var(--primary-color);outline-offset:1px}.section-move:disabled{opacity:.25;cursor:default}ha-switch{flex-shrink:0}@media(max-width:480px){.health-thresholds-grid{grid-template-columns:minmax(100px,1.25fr) repeat(2,minmax(72px,1fr));gap:7px}.number-input-wrap{gap:4px}}.exclusion-panel{position:relative;overflow:hidden;margin:3px 0 8px 14px;border:1px solid color-mix(in srgb,var(--primary-color) 28%,var(--divider-color));border-radius:10px;background:color-mix(in srgb,var(--secondary-background-color,var(--secondary-background-color,#f5f5f5)) 72%,transparent)}.exclusion-context-help{margin:0;padding:0 0 2px;color:var(--secondary-text-color);font-size:11px;line-height:1.35}.exclusion-panel-head{display:grid;grid-template-columns:18px minmax(0,1fr) auto 18px;align-items:center;gap:8px;width:100%;min-height:42px;padding:8px 10px 8px 9px;border:0;color:var(--primary-text-color);background:transparent;font:inherit;text-align:left;cursor:pointer}.exclusion-panel-head .exclusion-title-icon{--mdc-icon-size:17px;color:var(--primary-color)}.exclusion-panel-head strong{overflow:hidden;font-size:12px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.exclusion-panel-head .exclusion-summary-badge{display:inline-flex;align-items:center;min-height:20px;padding:1px 7px;border-radius:999px;color:var(--secondary-text-color);background:color-mix(in srgb,var(--secondary-text-color) 12%,transparent);font-size:10px;font-weight:600;white-space:nowrap}.exclusion-panel-head .exclusion-chevron{--mdc-icon-size:17px;color:var(--secondary-text-color)}.exclusion-panel-body{display:grid;gap:10px;padding:10px 10px 11px 12px;border-top:1px solid color-mix(in srgb,var(--primary-color) 18%,var(--divider-color))}.exclusion-panel:not(.open) .exclusion-panel-body{display:none}.exclusion-subsection{display:grid;gap:6px}.exclusion-subsection-title{color:var(--secondary-text-color);font-size:11px;font-weight:600}.exclusion-entity-selector{display:block;max-height:310px;overflow:auto;overscroll-behavior:contain}.exclusion-entity-selector ha-selector{display:block}.exclusion-pattern-field input{min-height:38px}.wildcard-chip-editor{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-height:140px;overflow:auto;padding:7px;border:1px solid var(--divider-color);border-radius:8px;background:var(--ha-card-background,var(--card-background-color))}.wildcard-chip-list{display:contents}.wildcard-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:26px;padding:2px 4px 2px 8px;border-radius:999px;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-color) 12%,transparent);font-size:11px}.wildcard-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wildcard-chip button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;color:var(--secondary-text-color);background:transparent;cursor:pointer}.wildcard-chip button ha-icon{--mdc-icon-size:14px}.wildcard-chip-input{flex:1 1 145px;min-width:120px;min-height:30px!important;padding:3px 5px!important;border:0!important;outline:0;background:transparent!important}.wildcard-chip-input:focus{box-shadow:none}.wildcard-chip-editor.invalid{border-color:var(--error-color,var(--red,#e34d59))}.wildcard-pattern-error{display:none;color:var(--error-color,var(--red,#e34d59));font-size:10px;line-height:1.25}.wildcard-pattern-error.visible{display:block}.entity-overrides-help{margin:0;color:var(--secondary-text-color);font-size:11px;line-height:1.4}.entity-override-groups{display:grid;gap:8px}.entity-override-group{overflow:hidden;border:1px solid var(--divider-color);border-radius:10px;background:var(--ha-card-background,var(--card-background-color))}.entity-override-group>summary{min-height:42px;padding:8px 10px;font-size:14px}.entity-override-group>summary .section-title ha-icon{--mdc-icon-size:18px}.entity-override-fields{display:grid;gap:12px;padding:12px;border-top:1px solid var(--divider-color)}.entity-override-group:not([open]) .entity-override-fields{display:none}.entity-override-subgroup{display:grid;gap:12px}.entity-override-subgroup+.entity-override-subgroup{padding-top:12px;border-top:1px solid var(--divider-color)}.entity-override-subgroup-title{color:var(--primary-text-color);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}.entity-override-mode.forced{color:var(--primary-text-color);font-weight:700}</style>
 		<div class="editor"><details class="section">${this._sectionSummary(HaServerHealthCardEditor.SECTION_ICONS.general,this._t("editor.general"))}<div class="section-content">
 		<label>${this._t("editor.title")}<input data-config="title" type="text" placeholder="${this._escape(this._t("card.title"))}"></label>
 		<label>${this._t("editor.subtitle")}<input data-config="subtitle" type="text" placeholder="${this._escape(this._t("card.subtitle"))}"></label>
@@ -3173,7 +3250,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		<div class="health-metric-label">${this._t("labels.backupSizeHealth")}</div>${this._numberField("health_backup_variation_warning","",{suffix:"%",maximum:10000,step:0.1})}${this._numberField("health_backup_variation_critical","",{suffix:"%",maximum:10000,step:0.1})}
 		</div></div>
 		<div class="health-checks"><div class="health-checks-title">${this._t("editor.platformChecks")}</div>${this._switchRow("health_check_core_update",this._t("editor.checkHaCoreUpdate"))}${this._switchRow("health_check_os_update",this._t("editor.checkHaOsUpdate"))}${this._switchRow("health_check_backup",this._t("editor.checkBackupFailure"))}</div>
-		</div></div></details></div>`;
+		</div></div></details>${this._renderEntityOverrides()}</div>`;
 		this._initializeSelectors();
 		this._initializeInputs();
 		this._initializeUnavailableExclusions();
@@ -3182,7 +3259,37 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this._initializeSectionOrder();
 	}
 
+	_entityOverrideSelector(metric) {
+		if (metric === "update") return { entity: { required: false, filter: [{ domain: "update" }] } };
+		if (metric === "percent") return { entity: { required: false, filter: [{ domain: "sensor", unit_of_measurement: "%" }] } };
+		if (metric === "network") {
+			return { entity: { required: false, filter: [
+				{ domain: "sensor", device_class: "data_rate" },
+				{ domain: "sensor", device_class: "data_size" },
+			] } };
+		}
+		if (metric === "uptime") {
+			return { entity: { required: false, filter: [
+				{ domain: "sensor", device_class: "timestamp" },
+				{ domain: "sensor", device_class: "duration" },
+				{ domain: "sensor", device_class: "uptime" },
+			] } };
+		}
+		return { entity: { required: false, filter: [{ domain: "sensor" }] } };
+	}
+
 	_initializeSelectors() {
+		this.querySelectorAll("ha-entity-picker[data-entity-override]").forEach((picker) => {
+			picker.hass = this._hass;
+			const filter = this._entityOverrideSelector(picker.dataset.metric || "sensor").entity?.filter || [];
+			const domains = [...new Set(filter.map((item) => item.domain).filter(Boolean))];
+			const deviceClasses = [...new Set(filter.map((item) => item.device_class).filter(Boolean))];
+			const units = [...new Set(filter.map((item) => item.unit_of_measurement).filter(Boolean))];
+			if (domains.length) picker.includeDomains = domains;
+			if (deviceClasses.length) picker.includeDeviceClasses = deviceClasses;
+			if (units.length) picker.includeUnitOfMeasurement = units;
+			picker.addEventListener("value-changed", (event) => this._valueChanged(event));
+		});
 		this.querySelectorAll("ha-selector[data-config]").forEach((selector) => {
 			selector.hass = this._hass;
 			const key = selector.dataset.config;
@@ -3199,7 +3306,6 @@ class HaServerHealthCardEditor extends HTMLElement {
 			selector.addEventListener("value-changed", (event) => this._valueChanged(event));
 		});
 	}
-
 	_initializeInputs() {
 		this.querySelectorAll("input[data-config],select[data-config]").forEach((element) => {
 			if (element.tagName === "SELECT") {
@@ -3230,7 +3336,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this._fieldDrafts.clear();
 		for (const [key, draft] of drafts) {
 			const element = this.querySelector(`[data-config="${key}"]`);
-			if (!element || element.tagName === "HA-SELECTOR" || element.tagName === "HA-SWITCH" || element.tagName === "SELECT") continue;
+			if (!element || element.tagName === "HA-SELECTOR" || element.tagName === "HA-ENTITY-PICKER" || element.tagName === "HA-SWITCH" || element.tagName === "SELECT") continue;
 			element.value = draft;
 			this._valueChanged({ currentTarget: element });
 		}
@@ -3347,7 +3453,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		const enabled = this._config?.health_analysis_enabled ?? HaServerHealthCardEditor.DEFAULTS.health_analysis_enabled;
 		const fields = this.querySelector(".health-fields");
 		if (fields) fields.classList.toggle("disabled", !enabled);
-		fields?.querySelectorAll("input,select,ha-switch,ha-selector").forEach((element) => { element.disabled = !enabled; });
+		fields?.querySelectorAll("input,select,ha-switch,ha-selector,ha-entity-picker").forEach((element) => { element.disabled = !enabled; });
 		const statusDisplay = this.querySelector('[data-config="health_status_display"]');
 		if (statusDisplay) statusDisplay.disabled = !enabled;
 	}
@@ -3418,12 +3524,154 @@ class HaServerHealthCardEditor extends HTMLElement {
 		return valid;
 	}
 
+	_normalizeOverrideIdentity(value) {
+		return String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+	}
+
+	_overrideMetricEntity(entry, metric, statisticIds) {
+		const state = this._hass?.states?.[entry?.entity_id];
+		if (!state || entry?.disabled_by != null || entry?.hidden) return null;
+		if (!statisticIds.has(entry.entity_id) || state.attributes?.state_class !== "measurement") return null;
+		if (state.attributes?.unit_of_measurement !== "%" || !Number.isFinite(Number(state.state))) return null;
+		const text = this._normalizeOverrideIdentity([entry.entity_id, entry.unique_id, entry.translation_key, entry.original_name, state.attributes?.friendly_name].join(" "));
+		if (metric === "cpu") return text.includes("cpu") && !/temperature|frequency|load average/.test(text) ? entry.entity_id : null;
+		return /(memory|ram)/.test(text) && !/free|available|limit|swap/.test(text) ? entry.entity_id : null;
+	}
+
+	_overrideDeviceMetrics(entries, statisticIds) {
+		const candidates = (metric) => entries.map((entry) => this._overrideMetricEntity(entry, metric, statisticIds)).filter(Boolean);
+		const cpu = candidates("cpu");
+		const memory = candidates("memory");
+		return { cpuEntity: cpu.length === 1 ? cpu[0] : null, memoryEntity: memory.length === 1 ? memory[0] : null };
+	}
+
+	_overrideSystemScore(device, id, name) {
+		const identifiers = JSON.stringify(device?.identifiers || []).toLowerCase();
+		const text = this._normalizeOverrideIdentity([device?.name, device?.name_by_user, device?.manufacturer, device?.model, identifiers].join(" "));
+		let score = 0;
+		if (identifiers.includes(`hassio_${id}`) || identifiers.includes(`hassio ${id}`)) score += 200;
+		if (text.includes(this._normalizeOverrideIdentity(name))) score += 100;
+		if (text.includes(this._normalizeOverrideIdentity(id))) score += 20;
+		return score;
+	}
+
+	_discoverCoreOverrideMetrics(entities, devices, statisticIds) {
+		const entitiesByDevice = new Map();
+		for (const entry of entities) {
+			if (!entry?.device_id) continue;
+			if (!entitiesByDevice.has(entry.device_id)) entitiesByDevice.set(entry.device_id, []);
+			entitiesByDevice.get(entry.device_id).push(entry);
+		}
+		const matches = devices.map((device) => ({
+			device,
+			metrics: this._overrideDeviceMetrics(entitiesByDevice.get(device.id) || [], statisticIds),
+			score: this._overrideSystemScore(device, "core", "Home Assistant Core"),
+		})).filter((match) => match.score > 0).sort((left, right) => right.score - left.score);
+		if (!matches.length || (matches[1] && matches[0].score === matches[1].score)) return {};
+		return {
+			core_cpu_entity: matches[0].metrics.cpuEntity || null,
+			core_memory_entity: matches[0].metrics.memoryEntity || null,
+		};
+	}
+	async _loadOverrideDiscovery() {
+		if (!this._hass?.callWS || this._overrideDiscovery.loading || this._overrideDiscovery.loadedFor === this._hass.connection) return;
+		this._overrideDiscovery.loading = true;
+		try {
+			const [entities, devices, metadata] = await Promise.all([
+				this._hass.callWS({ type: "config/entity_registry/list" }),
+				this._hass.callWS({ type: "config/device_registry/list" }),
+				this._hass.callWS({ type: "recorder/list_statistic_ids", statistic_type: "mean" }),
+			]);
+			const statisticIds = new Set((metadata || []).map((item) => item.statistic_id));
+			const automatic = this._discoverCoreOverrideMetrics(Array.isArray(entities) ? entities : [], Array.isArray(devices) ? devices : [], statisticIds);
+			this._overrideDiscovery = { loading: false, loadedFor: this._hass.connection, entities: entities || [], devices: devices || [], statisticIds, automatic };
+			this._updateEntityOverridePresentation();
+		} catch (error) {
+			console.debug("[ha-server-health-card][editor] Unable to load Core metric discovery", error);
+			this._overrideDiscovery = { ...this._overrideDiscovery, loading: false, loadedFor: this._hass.connection };
+		}
+	}
+
+	_automaticOverrideEntities() {
+		const states = this._hass?.states || {};
+		const entries = Object.values(this._hass?.entities || {});
+		const result = { networks: {}, disks: {} };
+		const coreCandidates = { cpu: [], memory: [] };
+		const devices = this._hass?.devices || {};
+		const normalizeIdentity = (value) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+		const scalarKeys = { processor_use: "cpu_entity", memory_use_percent: "memory_entity", last_boot: "uptime_entity", uptime: "uptime_entity" };
+		const networkKeys = { throughput_network_in: "network_in_entity", network_throughput_in: "network_in_entity", throughput_network_out: "network_out_entity", network_throughput_out: "network_out_entity", ipv4_address: "ipv4_entity" };
+		for (const entry of entries) {
+			const state = states[entry?.entity_id];
+			if (!entry?.entity_id || entry.hidden || entry.disabled_by != null || !state) continue;
+			const key = entry.translation_key || "";
+			if (entry.platform === "uptime" && entry.entity_id.startsWith("sensor.") && Number.isFinite(Date.parse(state.state))) result.core_uptime_entity ??= entry.entity_id;
+			if (entry.entity_id.startsWith("sensor.") && state.attributes?.state_class === "measurement" && state.attributes?.unit_of_measurement === "%" && Number.isFinite(Number(state.state))) {
+				const device = devices[entry.device_id];
+				const identity = normalizeIdentity([entry.entity_id, entry.unique_id, entry.translation_key, entry.original_name, state.attributes?.friendly_name, device?.name, device?.name_by_user, device?.manufacturer, device?.model, JSON.stringify(device?.identifiers || [])].join(" "));
+				const coreIdentity = /home assistant core|homeassistant core|hassio core/.test(identity) || JSON.stringify(device?.identifiers || []).toLowerCase().includes("hassio_core");
+				if (coreIdentity && identity.includes("cpu") && !/temperature|frequency|load average/.test(identity)) coreCandidates.cpu.push(entry.entity_id);
+				if (coreIdentity && /(memory|ram)/.test(identity) && !/free|available|limit|swap/.test(identity)) coreCandidates.memory.push(entry.entity_id);
+			}
+			if (entry.platform !== "systemmonitor") continue;
+			const scalar = scalarKeys[key] || (!key && state.attributes?.device_class === "uptime" ? "uptime_entity" : null);
+			if (scalar) result[scalar] ??= entry.entity_id;
+			const id = entry.entity_id.split(".")[1] || "";
+			const networkKey = networkKeys[key];
+			if (networkKey) {
+				const patterns = [/throughput_network_(?:in|out)_(.+)$/i, /network_throughput_(?:in|out)_(.+)$/i, /ipv[46]_address_(.+)$/i, /network_(?:in|out)_(.+)$/i];
+				for (const pattern of patterns) { const match = id.match(pattern); if (match?.[1]) { (result.networks[match[1]] ??= {})[networkKey] ??= entry.entity_id; break; } }
+			}
+			if (["disk_free", "disk_use", "disk_use_percent"].includes(key)) {
+				const name = String(state.attributes?.friendly_name || "");
+				const mount = name.match(/(\/[^]*)$/)?.[1]?.trim() || "/";
+				(result.disks[mount] ??= {})[key] ??= entry.entity_id;
+			}
+		}
+		const physical = Object.keys(result.networks).filter((name) => !/^(lo|docker\d*|hassio|veth.*|br-.*|virbr\d*|dummy\d*)$/i.test(name));
+		const iface = physical.find((name) => result.networks[name].network_in_entity || result.networks[name].network_out_entity) || Object.keys(result.networks).find((name) => result.networks[name].network_in_entity || result.networks[name].network_out_entity);
+		if (iface) Object.assign(result, result.networks[iface]);
+		const root = result.disks["/"] || Object.values(result.disks)[0];
+		if (root) result.disk_entity = root.disk_use_percent || root.disk_use || root.disk_free;
+		if (coreCandidates.cpu.length === 1) result.core_cpu_entity = coreCandidates.cpu[0];
+		if (coreCandidates.memory.length === 1) result.core_memory_entity = coreCandidates.memory[0];
+		Object.assign(result, Object.fromEntries(Object.entries(this._overrideDiscovery.automatic || {}).filter(([, entityId]) => entityId)));
+		return result;
+	}
+
+	_updateEntityOverridePresentation() {
+		const detected = this._automaticOverrideEntities();
+		this.querySelectorAll("ha-entity-picker[data-entity-override]").forEach((picker) => {
+			const key = picker.dataset.config;
+			const configured = this._config?.[key];
+			const automatic = detected[key] || "";
+			const effective = configured || automatic || "";
+			picker.hass = this._hass;
+			picker.value = effective;
+			picker.dataset.automaticValue = automatic;
+			picker.dataset.displayMode = configured ? "override" : "automatic";
+			const label = this.querySelector(`[data-entity-override-label="${key}"]`);
+			if (label) {
+				const base = label.dataset.baseLabel || "";
+				const mode = this._t(configured ? "editor.overrideMode" : "editor.automaticMode");
+				label.replaceChildren(document.createTextNode(`${base} · `));
+				const modeElement = document.createElement(configured ? "strong" : "span");
+				modeElement.className = configured ? "entity-override-mode forced" : "entity-override-mode";
+				modeElement.textContent = mode;
+				label.append(modeElement);
+			}
+		});
+	}
 	_updateValues() {
 		if (!this._rendered || !this._config) return;
 		this.querySelectorAll("[data-config]").forEach((element) => {
 			const key = element.dataset.config;
 			const value = this._config[key];
-			if (element.tagName === "HA-SELECTOR") {
+			if (element.tagName === "HA-ENTITY-PICKER" && element.dataset.entityOverride === "true") {
+				element.hass = this._hass;
+				return;
+			}
+			if (element.tagName === "HA-SELECTOR" || element.tagName === "HA-ENTITY-PICKER") {
 				element.hass = this._hass;
 				element.value = value ?? HaServerHealthCardEditor.DEFAULTS[key] ?? "";
 				return;
@@ -3440,6 +3688,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 			if (document.activeElement !== element) element.value = Array.isArray(value) ? value.join(", ") : value ?? "";
 		});
 		this._updateHealthAnalysisState();
+		this._updateEntityOverridePresentation();
 		this._updateUnavailableExclusionsSummary();
 		this._renderWildcardChips();
 	}
@@ -3450,7 +3699,14 @@ class HaServerHealthCardEditor extends HTMLElement {
 		if (!key) return;
 
 		let value;
-		if (target.tagName === "HA-SELECTOR") value = event.detail?.value ?? target.value ?? "";
+		if (target.tagName === "HA-SELECTOR" || target.tagName === "HA-ENTITY-PICKER") {
+			value = event.detail?.value ?? target.value ?? "";
+			if (target.dataset.entityOverride === "true") {
+				const automatic = target.dataset.automaticValue || "";
+				const mode = target.dataset.displayMode || "automatic";
+				if (value == null || value === "" || (mode === "automatic" && value === automatic)) value = undefined;
+			}
+		}
 		else if (target.tagName === "HA-SWITCH") value = Boolean(target.checked);
 		else if (target.type === "number") value = target.value === "" ? "" : Number(target.value);
 		else value = target.value;
