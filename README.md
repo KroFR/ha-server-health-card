@@ -20,6 +20,7 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 - Percentage or numeric thresholds for unavailable entities, with individual, wildcard, and Home Assistant label exclusions
 - Monitor Home Assistant, CPU, memory, disk, database, network, and storage
 - Adapt Home Assistant version and uptime tiles automatically for installations without Supervisor
+- Detect Docker HA Core updates using the optional Version integration and the matching Stable, Beta, or Dev channel
 - Monitor Supervisor system containers and Apps with runtime status, version, CPU, and memory usage
 - Track categorized updates, backup status, and backup destinations
 - 24-hour mini graphs with database and backup size variation alerts
@@ -34,7 +35,7 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 - The [Uptime integration](https://www.home-assistant.io/integrations/uptime/) is required only for the Home Assistant Core uptime
 - The card works for both administrator and non-administrator users. The Containers & Apps section requires an administrator account because it relies on the Home Assistant Supervisor API
 - Backup entities are required for backup summary tiles. Backup destinations and detailed Backup Manager data require an administrator account
-- Update entities are required for update availability information.
+- Native update entities provide update availability. Without Supervisor, the optional [Version integration](https://www.home-assistant.io/integrations/version/) or a manually selected binary sensor provides Docker Core update availability.
 
 If an optional integration is unavailable or a required entity is disabled, the affected tile displays **Not available** or **Non disponible**. Other sections continue to work normally.
 
@@ -44,12 +45,13 @@ The card combines native Home Assistant data with entities supplied by optional 
 
 | Data displayed | Source | Required entity or data |
 |---|---|---|
-| Home Assistant Core version and update | Home Assistant | `hass.config.version` for the installed version; optional Core `update` entity for update status |
+| Home Assistant Core version and update | Home Assistant / Version | Native `update` entity with Supervisor, optional Version `binary_sensor` without Supervisor |
 | Supervisor version and update | Home Assistant | Native update entity |
 | Home Assistant OS version and update | Home Assistant | Native update entity |
 | Devices and entities statistics | Home Assistant | Native registries |
-| Automations and Helpers statistics | Home Assistant | Native registries and APIs |
-| Available updates | Home Assistant | Native `update` entities |
+| Automations, Scripts, Scenes, and Helpers statistics | Home Assistant | Native registries, states, and APIs |
+| Automation Blueprints count | Home Assistant | `blueprint/list` WebSocket API |
+| Available updates | Home Assistant / Version | Native `update` entities, plus a Docker Core binary sensor without Supervisor |
 | Backup status, dates, size, destinations, and history | Home Assistant | Backup entities and Backup Manager APIs |
 | Recorder status and backlog | Home Assistant | Recorder API |
 | Database size | Home Assistant or another integration | Compatible data-size sensor |
@@ -66,6 +68,18 @@ The card combines native Home Assistant data with entities supplied by optional 
 
 > [!IMPORTANT]
 > System Monitor entities may be disabled by default. The card detects enabled entities but does not enable them automatically. Enable the System Monitor entities that correspond to the information you want to display.
+
+### Docker HA Core updates with Version
+
+On Home Assistant Container installations without Supervisor, the card supports update monitoring through the official [Version integration](https://www.home-assistant.io/integrations/version/).
+
+1. Add **Version** in **Settings > Devices & services**.
+2. Configure a **Docker Hub** source for your installation's release channel (Stable, Beta, or Dev).
+3. Ensure the corresponding update-availability `binary_sensor` is enabled.
+
+The card matches the installed HA Core version to the appropriate Docker channel and identifies the Version entity using registry metadata. The binary sensor state (`on` or `off`) determines update availability. When a matching Version `sensor` shares the same `config_entry_id`, its state supplies the latest available version.
+
+Manual selection takes priority. Without a matching Version sensor, the latest version is shown as `--`. Ambiguous candidates are not selected automatically. If no suitable entity exists, the card keeps showing the installed Core version without an update status or Updates entry.
 
 ### System Monitor entities
 
@@ -277,11 +291,12 @@ Entity discovery is enabled by default. The visual editor displays the effective
 
 Overrides are grouped in the visual editor by the card section they affect:
 
+- **Home Assistant** (only without Supervisor): Core update `binary_sensor`
 - **System > Host**: CPU, memory, disk usage, IPv4, and host uptime
 - **System > Home Assistant Core**: Core CPU, memory, and uptime
 - **Network**: download and upload throughput
 
-The picker filters available entities by the expected metric type. CPU, memory, and disk expect percentage sensors; uptime accepts timestamp, duration, or uptime sensors; Network accepts compatible data-rate or data-size sensors.
+The Home Assistant Core update picker appears only when Supervisor is absent. It displays the detected Version binary sensor when available and remains empty otherwise. The picker filters available entities by the expected metric type. CPU, memory, and disk expect percentage sensors; uptime accepts timestamp, duration, or uptime sensors; Network accepts compatible data-rate or data-size sensors.
 
 | Option | Type | Default | Expected entity |
 |---|---|---|---|
@@ -296,7 +311,8 @@ The picker filters available entities by the expected metric type. CPU, memory, 
 | `ipv4_entity` | entity ID | Auto-detected | IPv4 address sensor. |
 | `network_in_entity` | entity ID | Auto-detected | Incoming network-throughput sensor. |
 | `network_out_entity` | entity ID | Auto-detected | Outgoing network-throughput sensor. |
-| `ha_core_update_entity` | entity ID | Auto-detected | Home Assistant Core update entity. |
+| `ha_core_update_entity` | entity ID | Auto-detected | Native HA Core update entity with Supervisor. |
+| `core_update_entity` | entity ID | Auto-detected / optional | Core update `binary_sensor` without Supervisor. |
 | `supervisor_update_entity` | entity ID | Auto-detected | Home Assistant Supervisor update entity. |
 | `ha_os_update_entity` | entity ID | Auto-detected | Home Assistant OS update entity. |
 | `backup_status_entity` | entity ID | Auto-detected | Backup Manager status entity. |
@@ -360,6 +376,8 @@ The Home Assistant section displays platform and registry information.
 | ----------- | ---------- |
 | <img width="452" height="253" alt="image" src="https://github.com/user-attachments/assets/431b5e53-96d1-4135-a230-6c135abe8f19" /> | <img width="452" height="252" alt="image" src="https://github.com/user-attachments/assets/4e2521a7-1384-41c7-8b31-d2bc987c8672" /> |
 
+Home Assistant statistics are arranged into three groups:
+
 Unavailable-entity Health analysis waits for Home Assistant registry data before evaluating the configured percentage or count threshold. This avoids temporary alerts during dashboard loading.
 
 The Entities summary displays the effective number of unavailable entities after exclusions. When unavailable entities are actually removed from the calculation, the number appears below **Unavailable** as `filtered`. The indicator is hidden when no currently unavailable entity is filtered.
@@ -416,7 +434,7 @@ Each row displays the container or App name, version, runtime status, CPU usage,
 
 ## 📥 Updates
 
-The Updates section lists update entities that currently report an available update.
+The Updates section lists native update entities that currently report an available update. Without Supervisor, it also includes a Core update reported by the selected Version or custom binary sensor.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
@@ -447,6 +465,14 @@ For each detected destination available to an administrator account, the card di
 - For host uptime, enable **Last boot** or **Uptime**
 - For the IPv4 tile, enable **IPv4 address**
 - Reload the integration, then refresh the dashboard
+
+### Docker HA Core update status is missing
+
+- Confirm that the installation has no Supervisor; otherwise native update entities are used.
+- Configure the [Version integration](https://www.home-assistant.io/integrations/version/) with the Docker Hub channel matching the installed HA Core version.
+- Check that the Version `binary_sensor` is enabled and reports `on` or `off`.
+- If automatic detection is ambiguous, choose the binary sensor in **Entity overrides > Home Assistant > Core update** or set `core_update_entity` in YAML.
+- If the latest version shows `--`, check whether a Version `sensor` shares the selected binary sensor's integration configuration.
 
 ### Home Assistant Core uptime is not displayed
 
