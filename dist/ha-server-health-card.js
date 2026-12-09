@@ -1129,6 +1129,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	async _frontendBlueprintCount() {
+		if (this._hass?.user?.is_admin !== true) return null;
 		try {
 			const result = await this._hass.callWS({ type: "blueprint/list", domain: "automation" });
 			const blueprints = result?.blueprints ?? result;
@@ -1147,7 +1148,7 @@ class HaServerHealthCard extends HTMLElement {
 	async _loadFrontendCounts() {
 		if (!this._hass?.callWS) return;
 		const source = this._hass.connection;
-		const sourceSignature = `${Object.keys(this._hass?.entities || {}).length}|${Object.keys(this._hass?.devices || {}).length}`;
+		const sourceSignature = `${Object.keys(this._hass?.entities || {}).length}|${Object.keys(this._hass?.devices || {}).length}|${this._hass?.user?.id || ""}|${this._hass?.user?.is_admin === true}`;
 		const cacheValid = this._registryLoadedFor === source
 			&& this._registrySourceSignature === sourceSignature
 			&& Date.now() - this._registryLoadedAt < 300000;
@@ -1202,7 +1203,7 @@ class HaServerHealthCard extends HTMLElement {
 				automations: this._frontendAutomationCount(this._entityRegistry),
 				scripts: [...entityIds].filter((id) => id.startsWith("script.")).length,
 				scenes: [...entityIds].filter((id) => id.startsWith("scene.")).length,
-				blueprints: await this._frontendBlueprintCount(),
+				blueprints: isAdmin ? await this._frontendBlueprintCount() : null,
 				helpers: await this._frontendHelperCount(Array.isArray(configEntries) ? configEntries : [], this._entityRegistry),
 				unavailable: unavailableEntityIds.length,
 				unavailableEntityIds,
@@ -1213,7 +1214,7 @@ class HaServerHealthCard extends HTMLElement {
 			this._registryLoading = false;
 			this._registryLoadedFor = source;
 			this._registryLoadedAt = Date.now();
-			this._registrySourceSignature = `${Object.keys(this._hass?.entities || {}).length}|${Object.keys(this._hass?.devices || {}).length}`;
+			this._registrySourceSignature = `${Object.keys(this._hass?.entities || {}).length}|${Object.keys(this._hass?.devices || {}).length}|${this._hass?.user?.id || ""}|${this._hass?.user?.is_admin === true}`;
 		}
 		this._refreshDynamicContent(["home-assistant", "storage", "updates"]);
 	}
@@ -2180,7 +2181,9 @@ class HaServerHealthCard extends HTMLElement {
 			[counts.automations, this._t("labels.automations"), "", "/config/automation/dashboard", "", tooltip],
 			[counts.scripts, this._t("labels.scripts"), "", "/config/script"],
 			[counts.scenes, this._t("labels.scenes"), "", "/config/scene"],
-			[counts.blueprints, this._t("labels.blueprints"), "", "/config/blueprint/dashboard"],
+			...(this._hass?.user?.is_admin === true
+				? [[counts.blueprints, this._t("labels.blueprints"), "", "/config/blueprint/dashboard"]]
+				: []),
 		];
 		const entityStats = [
 			[counts.entities, this._t("labels.total"), "", "/config/entities"],
@@ -2210,7 +2213,7 @@ class HaServerHealthCard extends HTMLElement {
 			</div>
 			<div class="instance-group">
 				<div class="instance-group-title">${this._t("labels.automationGroup")}</div>
-				<div class="instance-summary automation-summary">${renderStats(automationStats)}</div>
+				<div class="instance-summary automation-summary" style="--automation-columns:${automationStats.length}">${renderStats(automationStats)}</div>
 			</div>
 		`, this._sectionSummary("home-assistant"));
 	}
@@ -3166,7 +3169,7 @@ class HaServerHealthCard extends HTMLElement {
 			.version-tile ha-icon { color:var(--primary-color); --mdc-icon-size:20px; } .version-tile span,.version-tile small,.version-tile strong,.version-tile em { display:block; min-width:0; }
 			.version-tile small { overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.1; text-overflow:ellipsis; white-space:nowrap; } .version-tile strong { margin-top:2px; overflow:hidden; font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; } .version-tile em { margin-top:3px; overflow:hidden; color:var(--green); font-size:var(--sh-font-small); font-style:normal; line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
 			.version-tile.has-update { border-color:var(--orange); } .version-tile.has-update ha-icon,.version-tile.has-update em { color:var(--orange); } .installation-tile { cursor:default; }
-			.instance-group { margin-top:8px; padding:9px 10px 10px; border:1px solid var(--divider-color); border-radius:9px; background:var(--ha-server-tile-background); } .instance-group-title { margin:0 0 8px; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); line-height:1.2; text-transform:uppercase; letter-spacing:.04em; } .instance-summary { display:grid; gap:10px 14px; } .configuration-summary { grid-template-columns:repeat(var(--configuration-columns,5),minmax(0,1fr)); } .entities-summary,.automation-summary { grid-template-columns:repeat(4,minmax(0,1fr)); }
+			.instance-group { margin-top:8px; padding:9px 10px 10px; border:1px solid var(--divider-color); border-radius:9px; background:var(--ha-server-tile-background); } .instance-group-title { margin:0 0 8px; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); line-height:1.2; text-transform:uppercase; letter-spacing:.04em; } .instance-summary { display:grid; gap:10px 14px; } .configuration-summary { grid-template-columns:repeat(var(--configuration-columns,5),minmax(0,1fr)); } .entities-summary { grid-template-columns:repeat(4,minmax(0,1fr)); } .automation-summary { grid-template-columns:repeat(var(--automation-columns,4),minmax(0,1fr)); }
 			.instance-stat { display:flex; flex-direction:column; min-width:0; padding:0; border:0; color:inherit; background:transparent; font:inherit; text-align:left; cursor:default; } .instance-stat.is-clickable { cursor:pointer; } .instance-stat.is-clickable:hover strong,.instance-stat.is-clickable:focus-visible strong { color:var(--primary-color); } .instance-stat.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:3px; border-radius:4px; } .instance-stat strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.2; } .instance-stat small { margin-top:2px; overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.2; text-overflow:ellipsis; white-space:nowrap; } .instance-stat-detail { margin-top:2px; color:var(--secondary-text-color); font-size:10px; font-style:normal; line-height:1.15; white-space:nowrap; } .instance-stat.warning strong,.instance-stat.warning small { color:var(--orange); }
 			.system-info-tile strong { white-space:normal; overflow-wrap:anywhere; } .optional-integration-tile.is-missing,.mini-graph.is-missing { cursor:help; } .optional-integration-tile.is-missing ha-icon,.optional-integration-tile.is-missing strong,.mini-graph.is-missing ha-icon,.mini-graph.is-missing strong { color:var(--secondary-text-color); }
 			.network-interfaces { display:grid; gap:9px; } .network-interface + .network-interface { padding-top:9px; border-top:1px solid var(--divider-color); } .info-grid,.traffic-grid,.health-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:7px; }
