@@ -60,6 +60,10 @@ const TRANSLATIONS = {
 		devices: "Devices",
 		entities: "Entities",
 		configuration: "Components",
+		automationGroup: "Automations",
+		blueprints: "Blueprints",
+		activeAutomations: "Active",
+		inactiveAutomations: "Disabled",
 		total: "Total",
 		enabledEntities: "Enabled",
 		disabledEntities: "Disabled",
@@ -266,6 +270,10 @@ const TRANSLATIONS = {
 		devices: "Appareils",
 		entities: "Entités",
 		configuration: "Composants",
+		automationGroup: "Automatisations",
+		blueprints: "Blueprints",
+		activeAutomations: "Actives",
+		inactiveAutomations: "Désactivées",
 		total: "Total",
 		enabledEntities: "Activées",
 		disabledEntities: "Désactivées",
@@ -636,7 +644,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._unsubscribeCollapsed = null;
 		this._initialized = false;
 		this._metricHistory = { key: "", loadedAt: 0, loading: false, series: {} };
-		this._registryCounts = { apps: null, marketplace: null, devices: null, entities: null, enabledEntities: null, disabledEntities: null, automations: null, helpers: null, unavailable: null, unavailableEntityIds: [] };
+		this._registryCounts = { apps: null, marketplace: null, devices: null, entities: null, enabledEntities: null, disabledEntities: null, automations: null, scripts: null, scenes: null, blueprints: null, helpers: null, unavailable: null, unavailableEntityIds: [] };
 		this._marketplaceUpdateEntities = new Set();
 		this._entityRegistry = [];
 		this._deviceRegistry = [];
@@ -1120,6 +1128,22 @@ class HaServerHealthCard extends HTMLElement {
 		return collectionResults.reduce((total, count) => total + count, 0) + flowHelperEntities;
 	}
 
+	async _frontendBlueprintCount() {
+		try {
+			const result = await this._hass.callWS({ type: "blueprint/list", domain: "automation" });
+			const blueprints = result?.blueprints ?? result;
+			return Array.isArray(blueprints) ? blueprints.length : blueprints && typeof blueprints === "object" ? Object.keys(blueprints).length : null;
+		} catch (error) {
+			console.debug("[ha-server-health-card][blueprints] Unable to list blueprints", error);
+			return null;
+		}
+	}
+
+	_automationStateCounts() {
+		const states = Object.values(this._hass?.states || {}).filter((state) => state.entity_id.startsWith("automation."));
+		return { active: states.filter((state) => state.state === "on").length, inactive: states.filter((state) => state.state === "off").length };
+	}
+
 	async _loadFrontendCounts() {
 		if (!this._hass?.callWS) return;
 		const source = this._hass.connection;
@@ -1176,6 +1200,9 @@ class HaServerHealthCard extends HTMLElement {
 				enabledEntities: enabledEntityIds.size,
 				disabledEntities: disabledEntityIds.size,
 				automations: this._frontendAutomationCount(this._entityRegistry),
+				scripts: [...entityIds].filter((id) => id.startsWith("script.")).length,
+				scenes: [...entityIds].filter((id) => id.startsWith("scene.")).length,
+				blueprints: await this._frontendBlueprintCount(),
 				helpers: await this._frontendHelperCount(Array.isArray(configEntries) ? configEntries : [], this._entityRegistry),
 				unavailable: unavailableEntityIds.length,
 				unavailableEntityIds,
@@ -1850,7 +1877,7 @@ class HaServerHealthCard extends HTMLElement {
 
 	_sectionSignature(id) {
 		const e = this._entities;
-		if (id === "home-assistant") return JSON.stringify([this._registryCounts, this._stateSignature(this._coreUpdateEntity()), this._stateSignature(e.supervisorUpdate), this._stateSignature(e.haOsUpdate), this._stateSignature(e.backupStatus), this._coreUptimeEntity(), this._stateSignature(this._coreUptimeEntity())]);
+		if (id === "home-assistant") return JSON.stringify([this._registryCounts, this._automationStateCounts(), this._stateSignature(this._coreUpdateEntity()), this._stateSignature(e.supervisorUpdate), this._stateSignature(e.haOsUpdate), this._stateSignature(e.backupStatus), this._coreUptimeEntity(), this._stateSignature(this._coreUptimeEntity())]);
 		if (id === "system") return JSON.stringify([this._stateSignature(e.cpu), this._stateSignature(e.memory), this._stateSignature(e.disk), this._stateSignature(e.database), this._stateSignature(e.ipv4), this._stateSignature(e.uptime), this._stateSignature(e.coreCpu), this._stateSignature(e.coreMemory), this._stateSignature(e.coreUptime), this._metricHistory.loadedAt,this._containerRecorderMetrics.loadedAt]);
 		if (id === "network") return JSON.stringify([
 			this._stateSignature(e.networkIn), this._stateSignature(e.networkOut),
@@ -2143,11 +2170,18 @@ class HaServerHealthCard extends HTMLElement {
 		const unavailableStats = this._unavailableEntityStats(counts);
 		const configurationStats = [
 			[counts.devices, this._t("labels.devices"), "", "/config/devices/dashboard"],
-			[counts.automations, this._t("labels.automations"), "", "/config/automation/dashboard"],
 			[counts.helpers, this._t("labels.helpers"), "", "/config/helpers"],
 			[counts.apps, this._t("labels.apps"), "", "/config/apps/installed"],
 			[counts.marketplace, this._t("labels.marketplace"), "", "/marketplace/browse?sort=type&group=status&status=installed"],
 		].filter(([value]) => value != null);
+		const automationStates = this._automationStateCounts();
+		const tooltip = `${this._t("labels.activeAutomations")}: ${automationStates.active} · ${this._t("labels.inactiveAutomations")}: ${automationStates.inactive}`;
+		const automationStats = [
+			[counts.automations, this._t("labels.automations"), "", "/config/automation/dashboard", "", tooltip],
+			[counts.scripts, this._t("labels.scripts"), "", "/config/script"],
+			[counts.scenes, this._t("labels.scenes"), "", "/config/scene"],
+			[counts.blueprints, this._t("labels.blueprints"), "", "/config/blueprint/dashboard"],
+		];
 		const entityStats = [
 			[counts.entities, this._t("labels.total"), "", "/config/entities"],
 			[counts.enabledEntities, this._t("labels.enabledEntities"), "", "/config/entities?status=enabled"],
@@ -2155,9 +2189,9 @@ class HaServerHealthCard extends HTMLElement {
 			[unavailableStats.unavailable, this._t("labels.unavailableEntities"), this._healthLevelFor("unavailableRatio", this._unavailableHealthValue(unavailableStats)), "/config/entities?sort=device&group=visible&status=unavailable", unavailableStats.filteredUnavailable > 0 ? this._t("labels.filteredEntities").replace("{count}", new Intl.NumberFormat(this._language()).format(unavailableStats.filteredUnavailable)) : ""],
 		];
 		const canNavigateConfiguration = this._hass?.user?.is_admin === true;
-		const renderStats = (stats) => stats.map(([value, label, level, path, detail = ""]) => {
+		const renderStats = (stats) => stats.map(([value, label, level, path, detail = "", tooltip = ""]) => {
 			const navigation = canNavigateConfiguration && path ? ` data-navigate="${this._escape(path)}"` : "";
-			return `<button type="button" class="instance-stat ${safeToken(level, ["", "warning", "critical"])} ${navigation ? "is-clickable" : "is-static"}"${navigation} title="${this._escape(label)}"><strong>${this._escape(value ?? "--")}</strong><small>${this._escape(label)}</small>${detail ? `<em class="instance-stat-detail">${this._escape(detail)}</em>` : ""}</button>`;
+			return `<button type="button" class="instance-stat ${safeToken(level, ["", "warning", "critical"])} ${navigation ? "is-clickable" : "is-static"}"${navigation} title="${this._escape(tooltip || label)}"><strong>${this._escape(value ?? "--")}</strong><small>${this._escape(label)}</small>${detail ? `<em class="instance-stat-detail">${this._escape(detail)}</em>` : ""}</button>`;
 		}).join("");
 		return this._renderSection("home-assistant", "mdi:home-assistant", this._t("sections.systemVersions"), `
 			<div class="version-grid">
@@ -2173,6 +2207,10 @@ class HaServerHealthCard extends HTMLElement {
 			<div class="instance-group">
 				<div class="instance-group-title">${this._t("labels.entities")}</div>
 				<div class="instance-summary entities-summary">${renderStats(entityStats)}</div>
+			</div>
+			<div class="instance-group">
+				<div class="instance-group-title">${this._t("labels.automationGroup")}</div>
+				<div class="instance-summary automation-summary">${renderStats(automationStats)}</div>
 			</div>
 		`, this._sectionSummary("home-assistant"));
 	}
@@ -3128,7 +3166,7 @@ class HaServerHealthCard extends HTMLElement {
 			.version-tile ha-icon { color:var(--primary-color); --mdc-icon-size:20px; } .version-tile span,.version-tile small,.version-tile strong,.version-tile em { display:block; min-width:0; }
 			.version-tile small { overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.1; text-overflow:ellipsis; white-space:nowrap; } .version-tile strong { margin-top:2px; overflow:hidden; font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; } .version-tile em { margin-top:3px; overflow:hidden; color:var(--green); font-size:var(--sh-font-small); font-style:normal; line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
 			.version-tile.has-update { border-color:var(--orange); } .version-tile.has-update ha-icon,.version-tile.has-update em { color:var(--orange); } .installation-tile { cursor:default; }
-			.instance-group { margin-top:8px; padding:9px 10px 10px; border:1px solid var(--divider-color); border-radius:9px; background:var(--ha-server-tile-background); } .instance-group-title { margin:0 0 8px; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); line-height:1.2; text-transform:uppercase; letter-spacing:.04em; } .instance-summary { display:grid; gap:10px 14px; } .configuration-summary { grid-template-columns:repeat(var(--configuration-columns,5),minmax(0,1fr)); } .entities-summary { grid-template-columns:repeat(4,minmax(0,1fr)); }
+			.instance-group { margin-top:8px; padding:9px 10px 10px; border:1px solid var(--divider-color); border-radius:9px; background:var(--ha-server-tile-background); } .instance-group-title { margin:0 0 8px; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); line-height:1.2; text-transform:uppercase; letter-spacing:.04em; } .instance-summary { display:grid; gap:10px 14px; } .configuration-summary { grid-template-columns:repeat(var(--configuration-columns,5),minmax(0,1fr)); } .entities-summary,.automation-summary { grid-template-columns:repeat(4,minmax(0,1fr)); }
 			.instance-stat { display:flex; flex-direction:column; min-width:0; padding:0; border:0; color:inherit; background:transparent; font:inherit; text-align:left; cursor:default; } .instance-stat.is-clickable { cursor:pointer; } .instance-stat.is-clickable:hover strong,.instance-stat.is-clickable:focus-visible strong { color:var(--primary-color); } .instance-stat.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:3px; border-radius:4px; } .instance-stat strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.2; } .instance-stat small { margin-top:2px; overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.2; text-overflow:ellipsis; white-space:nowrap; } .instance-stat-detail { margin-top:2px; color:var(--secondary-text-color); font-size:10px; font-style:normal; line-height:1.15; white-space:nowrap; } .instance-stat.warning strong,.instance-stat.warning small { color:var(--orange); }
 			.system-info-tile strong { white-space:normal; overflow-wrap:anywhere; } .optional-integration-tile.is-missing,.mini-graph.is-missing { cursor:help; } .optional-integration-tile.is-missing ha-icon,.optional-integration-tile.is-missing strong,.mini-graph.is-missing ha-icon,.mini-graph.is-missing strong { color:var(--secondary-text-color); }
 			.network-interfaces { display:grid; gap:9px; } .network-interface + .network-interface { padding-top:9px; border-top:1px solid var(--divider-color); } .info-grid,.traffic-grid,.health-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:7px; }
