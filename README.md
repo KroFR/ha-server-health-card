@@ -45,7 +45,7 @@ The card combines native Home Assistant data with entities supplied by optional 
 
 | Data displayed | Source | Required entity or data |
 |---|---|---|
-| Home Assistant Core version and update | Home Assistant / Version | Native `update` entity with Supervisor, optional Version `binary_sensor` without Supervisor |
+| Home Assistant Core version and update | Home Assistant / [Version](https://www.home-assistant.io/integrations/version/) | Native `update` entity with Supervisor, optional Version `binary_sensor` without Supervisor |
 | Supervisor version and update | Home Assistant | Native update entity |
 | Home Assistant OS version and update | Home Assistant | Native update entity |
 | Devices and entities statistics | Home Assistant | Native registries |
