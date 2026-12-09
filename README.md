@@ -26,7 +26,7 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 - 24-hour mini graphs with database and backup size variation alerts
 - Automatic discovery of supported Home Assistant entities
 - Collapsible and reorderable sections with user-specific preferences
-- Visual editor, English and French localization, and responsive light/dark themes
+- Visual editor, English, French and German localization, and responsive light/dark themes
 
 ## ℹ️ Prerequisites
 
@@ -180,7 +180,7 @@ The visual editor covers the main settings. Every option below can also be confi
 | `type` | string | Required | Must be `custom:ha-server-health-card`. |
 | `title` | string | Localized title | Overrides the card title. An empty value uses the translated default. |
 | `subtitle` | string | Localized subtitle | Overrides the card subtitle. An empty value uses the translated default. |
-| `language` | string | `auto` | Translation language: `auto`, `en`, or `fr`. `auto` follows the Home Assistant user preference. |
+| `language` | string | `auto` | Translation language: `auto`, `en`, `fr`, or `de`. `auto` follows the Home Assistant user preference. |
 | `show_icon` | boolean | `true` | Shows the Home Assistant icon in the card header. |
 | `show_header` | boolean | `true` | Shows the card title and subtitle. |
 | `section_order` | list | See below | Controls the order of the eight card sections. Unknown or missing section IDs are normalized automatically. |
