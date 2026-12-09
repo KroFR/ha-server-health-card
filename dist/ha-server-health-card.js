@@ -78,6 +78,7 @@ const TRANSLATIONS = {
 		haOsUpdateAvailable: "HA OS update",
 		available: "available",
 		update: "Update",
+		details: "Details",
 		updateTypeMarketplace: "Marketplace",
 		updateTypeApplication: "Application",
 		updateTypeFirmware: "Firmware",
@@ -208,6 +209,7 @@ const TRANSLATIONS = {
 		networkInEntity: "Network download entity (Data rate)",
 		networkOutEntity: "Network upload entity (Data rate)",
 		haCoreUpdateEntity: "HA Core update entity",
+		coreUpdateBinaryEntity: "Core update (binary sensor)",
 		supervisorUpdateEntity: "Supervisor update entity",
 		haOsUpdateEntity: "HA OS update entity",
 		backupStatusEntity: "Backup status entity",
@@ -282,6 +284,7 @@ const TRANSLATIONS = {
 		haOsUpdateAvailable: "Mise à jour HA OS",
 		available: "disponible(s)",
 		update: "Mettre à jour",
+		details: "Détails",
 		updateTypeMarketplace: "Marketplace",
 		updateTypeApplication: "Application",
 		updateTypeFirmware: "Firmware",
@@ -412,6 +415,7 @@ const TRANSLATIONS = {
 		networkInEntity: "Entité trafic entrant (Débit de données)",
 		networkOutEntity: "Entité trafic sortant (Débit de données)",
 		haCoreUpdateEntity: "Entité de mise à jour HA Core",
+		coreUpdateBinaryEntity: "Mise à jour Core (capteur binaire)",
 		supervisorUpdateEntity: "Entité de mise à jour Supervisor",
 		haOsUpdateEntity: "Entité de mise à jour HA OS",
 		backupStatusEntity: "Entité état de sauvegarde",
@@ -497,6 +501,36 @@ function selectIpv4Candidate(networks, states) {
 		.map(([name, values]) => scoreIpv4Candidate(name, values, states))
 		.filter(Boolean)
 		.sort((left, right) => right.score - left.score || left.name.localeCompare(right.name))[0] ?? null;
+}
+
+function dockerVersionChannel(version) {
+	const value = String(version || "").toLowerCase().trim();
+	if (/^\d{4}\.\d{1,2}\.\d+(?:\.post\d+)?$/.test(value)) return "stable";
+	if (/^\d{4}\.\d{1,2}\.\d+(?:b|rc)\d+$/.test(value)) return "beta";
+	if (/^\d{4}\.\d{1,2}\.\d+(?:a\d+|\.dev\d+|dev\d+)$/.test(value)) return "dev";
+	return null;
+}
+
+function discoverDockerVersionUpdate(hass, registry) {
+	if (hass?.config?.components?.includes("hassio")) return null;
+	const channel = dockerVersionChannel(hass?.config?.version);
+	if (!channel) return null;
+	const entries = Array.isArray(registry) && registry.length ? registry : Object.values(hass?.entities || {});
+	const expected = {
+		stable: "Docker Hub Update Available",
+		beta: "Docker Hub Beta Update Available",
+		dev: "Docker Hub Dev Update Available",
+	}[channel];
+	const matches = entries.filter((entry) =>
+		entry?.platform === "version"
+		&& entry.entity_id?.startsWith("binary_sensor.")
+		&& String(entry.unique_id || "").endsWith("_container")
+		&& entry.original_name === expected
+		&& entry.disabled_by == null
+		&& !entry.hidden
+		&& ["on", "off"].includes(hass?.states?.[entry.entity_id]?.state)
+	);
+	return matches.length === 1 ? matches[0].entity_id : null;
 }
 
 const MAX_UNAVAILABLE_PATTERNS = 100;
@@ -730,13 +764,19 @@ class HaServerHealthCard extends HTMLElement {
 		const keys = [
 			"cpu", "memory", "disk", "database", "uptime", "ipv4",
 			"coreCpu", "coreMemory", "coreUptime", "networkIn", "networkOut",
-			"haCoreUpdate", "supervisorUpdate", "haOsUpdate",
+			"haCoreUpdate", "supervisorUpdate", "haOsUpdate", "coreUpdate",
 			"backupStatus", "lastBackup", "nextBackup", "lastBackupSize",
 		];
+		if (!this._hasSupervisor()) discovered.coreUpdate = discoverDockerVersionUpdate(this._hass, this._entityRegistry);
 		return Object.fromEntries(keys.map((key) => {
 			const override = this._config?.[`${this._camelToSnake(key)}_entity`];
 			return [key, override || discovered[key] || null];
 		}));
+	}
+
+	_coreUpdateEntity() {
+		if (this._hasSupervisor()) return this._entities.haCoreUpdate;
+		return this._config?.core_update_entity || this._entities.coreUpdate || null;
 	}
 
 	_discoveryArgument(entry, state, group) {
@@ -961,14 +1001,36 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_availableUpdates() {
-		if (!this._hass?.states) {
-			return [];
-	}
-
-	return Object.values(this._hass.states)
-		.filter((state) => state.entity_id.startsWith("update.") && state.state === "on")
-		.sort((a, b) => (a.attributes.friendly_name || a.entity_id).localeCompare(
-		b.attributes.friendly_name || b.entity_id
+		if (!this._hass?.states) return [];
+		const updates = Object.values(this._hass.states).filter((state) =>
+			state.entity_id.startsWith("update.") && state.state === "on"
+		);
+		if (!this._hasSupervisor()) {
+			const entityId = this._coreUpdateEntity();
+			const state = this._state(entityId);
+			if (entityId?.startsWith("binary_sensor.") && state?.state === "on"
+				&& !updates.some((item) => /^update\.home_assistant_core(?:_|$)/.test(item.entity_id))) {
+				const registry = this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass.entities || {});
+				const entry = registry.find((item) => item.entity_id === entityId);
+				const versionSensor = registry.find((item) =>
+					item.platform === "version" && item.entity_id?.startsWith("sensor.")
+					&& entry?.config_entry_id && item.config_entry_id === entry.config_entry_id
+				);
+				const latest = this._state(versionSensor?.entity_id)?.state;
+				updates.push({
+					entity_id: entityId,
+					state: "on",
+					core_version_binary: true,
+					attributes: {
+						friendly_name: this._t("labels.haCoreUpdateAvailable"),
+						installed_version: this._hass.config?.version || "--",
+						latest_version: latest && !["unknown", "unavailable"].includes(latest) ? latest : "--",
+					},
+				});
+			}
+		}
+		return updates.sort((a, b) => (a.attributes?.friendly_name || a.entity_id).localeCompare(
+			b.attributes?.friendly_name || b.entity_id
 		));
 	}
 
@@ -1344,7 +1406,7 @@ class HaServerHealthCard extends HTMLElement {
 		const updates = this._availableUpdates();
 		if (!app) {
 			const entityById = {
-				core: this._entities.haCoreUpdate,
+				core: this._coreUpdateEntity(),
 				supervisor: this._entities.supervisorUpdate,
 			};
 			const entityId = entityById[item?.id];
@@ -1382,7 +1444,7 @@ class HaServerHealthCard extends HTMLElement {
 		const updateEntity = updateAvailable
 			? (app
 				? this._availableUpdates().find((state) => this._updateAddonMatch(state)?.slug === appSlug)
-				: this._state({ core: this._entities.haCoreUpdate, supervisor: this._entities.supervisorUpdate }[item?.id]))
+				: this._state({ core: this._coreUpdateEntity(), supervisor: this._entities.supervisorUpdate }[item?.id]))
 			: null;
 		const updateVersion = String(updateEntity?.attributes?.latest_version || "").trim();
 		const updateLabel = updateVersion ? `${this._t("labels.updateAvailable")}: ${updateVersion}` : this._t("labels.updateAvailable");
@@ -1679,7 +1741,7 @@ class HaServerHealthCard extends HTMLElement {
 		}
 
 		const platformUpdates = [
-			["haCoreUpdate", this._entities.haCoreUpdate, this._t("labels.haCoreUpdateAvailable"), this._config?.health_check_core_update !== false],
+			["haCoreUpdate", this._coreUpdateEntity(), this._t("labels.haCoreUpdateAvailable"), this._config?.health_check_core_update !== false],
 			["haOsUpdate", this._entities.haOsUpdate, this._t("labels.haOsUpdateAvailable"), this._config?.health_check_os_update !== false],
 		];
 		for (const [metric, entityId, label, enabled] of platformUpdates) {
@@ -1788,7 +1850,7 @@ class HaServerHealthCard extends HTMLElement {
 
 	_sectionSignature(id) {
 		const e = this._entities;
-		if (id === "home-assistant") return JSON.stringify([this._registryCounts, this._stateSignature(e.haCoreUpdate), this._stateSignature(e.supervisorUpdate), this._stateSignature(e.haOsUpdate), this._stateSignature(e.backupStatus), this._coreUptimeEntity(), this._stateSignature(this._coreUptimeEntity())]);
+		if (id === "home-assistant") return JSON.stringify([this._registryCounts, this._stateSignature(this._coreUpdateEntity()), this._stateSignature(e.supervisorUpdate), this._stateSignature(e.haOsUpdate), this._stateSignature(e.backupStatus), this._coreUptimeEntity(), this._stateSignature(this._coreUptimeEntity())]);
 		if (id === "system") return JSON.stringify([this._stateSignature(e.cpu), this._stateSignature(e.memory), this._stateSignature(e.disk), this._stateSignature(e.database), this._stateSignature(e.ipv4), this._stateSignature(e.uptime), this._stateSignature(e.coreCpu), this._stateSignature(e.coreMemory), this._stateSignature(e.coreUptime), this._metricHistory.loadedAt,this._containerRecorderMetrics.loadedAt]);
 		if (id === "network") return JSON.stringify([
 			this._stateSignature(e.networkIn), this._stateSignature(e.networkOut),
@@ -1798,7 +1860,7 @@ class HaServerHealthCard extends HTMLElement {
 		if (id === "database") return JSON.stringify([this._stateSignature(e.database), this._databaseHistory7d.loadedAt, this._recorderInfo.loadedAt]);
 		if (id === "containers-apps") return JSON.stringify([this._containersApps.loadedAt,this._containerRecorderMetrics.loadedAt,...this._availableUpdates().map((state) => this._stateSignature(state.entity_id))]);
 		if (id === "storage") return JSON.stringify(Object.values(this._hass?.states || {}).filter((state) => /disk|swap/.test(state.entity_id)).map((state) => [state.entity_id, state.state, state.last_updated]));
-		if (id === "updates") return JSON.stringify(this._availableUpdates().map((state) => this._stateSignature(state.entity_id)));
+		if (id === "updates") return JSON.stringify([this._coreUpdateEntity(), ...this._availableUpdates().map((state) => this._stateSignature(state.entity_id))]);
 		if (id === "backups") return JSON.stringify([this._stateSignature(e.backupStatus), this._stateSignature(e.lastBackupSize), this._stateSignature(e.lastBackup), this._stateSignature(e.nextBackup), this._localePreferencesSignature(), this._backupManager.loadedAt]);
 		return "";
 	}
@@ -1892,7 +1954,7 @@ class HaServerHealthCard extends HTMLElement {
 
 	_sectionSummary(id) {
 		if (id === "home-assistant") {
-			const coreState = this._state(this._entities.haCoreUpdate);
+			const coreState = this._state(this._coreUpdateEntity());
 			const core = this._hass?.config?.version || coreState?.attributes?.installed_version || "--";
 			const coreSummary = this._summaryItem("Core", core, coreState?.state === "on" ? "warning" : "");
 			if (!this._hasSupervisor()) {
@@ -2099,7 +2161,7 @@ class HaServerHealthCard extends HTMLElement {
 		}).join("");
 		return this._renderSection("home-assistant", "mdi:home-assistant", this._t("sections.systemVersions"), `
 			<div class="version-grid">
-				${this._versionTile("mdi:home-assistant", this._t("labels.haCore"), this._entities.haCoreUpdate, this._hass?.config?.version)}
+				${this._versionTile("mdi:home-assistant", this._t("labels.haCore"), this._coreUpdateEntity(), this._hass?.config?.version)}
 				${this._hasSupervisor() ? "" : this._installationTile()}
 				${this._hasSupervisor() ? this._versionTile("mdi:shield-home", this._t("labels.supervisor"), this._entities.supervisorUpdate) : ""}
 				${this._hasSupervisor() ? this._versionTile("mdi:harddisk", this._t("labels.haOs"), this._entities.haOsUpdate) : ""}
@@ -2189,11 +2251,11 @@ class HaServerHealthCard extends HTMLElement {
 	_versionTile(icon, label, entityId, installedFallback = null) {
 		const state = this._state(entityId);
 		const installed = installedFallback || state?.attributes?.installed_version || "--";
-		const latest = state?.attributes?.latest_version || "--";
+		const latest = state?.attributes?.latest_version || "";
 		const updateAvailable = state?.state === "on";
 		const showStatus = this._hasSupervisor() || state?.state === "on" || state?.state === "off";
 		const status = updateAvailable
-			? `${this._t("labels.updateAvailable")}: ${latest}`
+			? latest ? `${this._t("labels.updateAvailable")}: ${latest}` : this._t("labels.updateAvailable")
 			: this._t("labels.upToDate");
 		return `<button type="button" class="version-tile ${updateAvailable ? "has-update" : "is-current"}"${entityId ? ` data-more-info="${this._escape(entityId)}"` : ""}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong>${this._escape(installed)}</strong>${showStatus ? `<em>${this._escape(status)}</em>` : ""}</span></button>`;
 	}
@@ -2531,6 +2593,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_updateMetadata(state) {
+		if (state.core_version_binary) return { category: "home-assistant", icon: "mdi:home-assistant", label: this._t("labels.updateGroupHomeAssistant") };
 		const deviceClass = String(state.attributes?.device_class || "").toLowerCase();
 		const entityId = state.entity_id.toLowerCase();
 		const name = `${state.attributes?.title || ""} ${state.attributes?.friendly_name || ""}`.toLowerCase();
@@ -2610,7 +2673,7 @@ class HaServerHealthCard extends HTMLElement {
 		const name = this._escape(state.attributes.title || state.attributes.friendly_name || state.entity_id);
 		const installed = this._escape(state.attributes.installed_version || "--");
 		const latest = this._escape(state.attributes.latest_version || "--");
-		return `<div class="update-row"><button type="button" class="update-info" data-more-info="${this._escape(state.entity_id)}">${visual}<span><strong>${name}</strong><small class="update-meta"><span class="update-type"><ha-icon icon="${this._escape(metadata.icon)}"></ha-icon>${this._escape(metadata.label)}</span><span class="update-version"><b>${installed}</b><ha-icon icon="mdi:arrow-right"></ha-icon><b>${latest}</b></span></small></span></button><button type="button" class="update-action" data-more-info="${this._escape(state.entity_id)}"><ha-icon icon="mdi:package-down"></ha-icon><span>${this._t("labels.update")}</span></button></div>`;
+		return `<div class="update-row"><button type="button" class="update-info" data-more-info="${this._escape(state.entity_id)}">${visual}<span><strong>${name}</strong><small class="update-meta"><span class="update-type"><ha-icon icon="${this._escape(metadata.icon)}"></ha-icon>${this._escape(metadata.label)}</span><span class="update-version"><b>${installed}</b><ha-icon icon="mdi:arrow-right"></ha-icon><b>${latest}</b></span></small></span></button><button type="button" class="update-action" data-more-info="${this._escape(state.entity_id)}"><ha-icon icon="${state.core_version_binary ? "mdi:information-outline" : "mdi:package-down"}"></ha-icon><span>${this._t(state.core_version_binary ? "labels.details" : "labels.update")}</span></button></div>`;
 	}
 
 	_renderUpdates(updates) {
@@ -3149,6 +3212,11 @@ class HaServerHealthCardEditor extends HTMLElement {
 	}
 
 	set hass(hass) {
+		const supervisor = hass?.config?.components?.includes("hassio") === true;
+		if (this._rendered && this._editorSupervisor !== supervisor) {
+			this._rendered = false;
+		}
+		this._editorSupervisor = supervisor;
 		this._hass = hass;
 		this._loadOverrideDiscovery();
 		if (!this._rendered && this._config) {
@@ -3239,6 +3307,9 @@ class HaServerHealthCardEditor extends HTMLElement {
 
 	_entityOverrideGroups() {
 		return [
+			...(!this._hass?.config?.components?.includes("hassio") ? [{ id: "home-assistant", label: this._t("sections.systemVersions"), icon: "mdi:home-assistant", fields: [
+				["core_update_entity", this._t("editor.coreUpdateBinaryEntity"), "binary_update"],
+			] }] : []),
 			{ id: "system", label: this._t("sections.system"), icon: "mdi:server", subgroups: [
 				{ label: this._t("editor.hostEntities"), fields: [
 					["cpu_entity", this._t("editor.cpuEntity"), "percent"],
@@ -3315,6 +3386,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 	}
 
 	_entityOverrideSelector(metric) {
+		if (metric === "binary_update") return { entity: { required: false, filter: [{ domain: "binary_sensor" }] } };
 		if (metric === "update") return { entity: { required: false, filter: [{ domain: "update" }] } };
 		if (metric === "percent") return { entity: { required: false, filter: [{ domain: "sensor", unit_of_measurement: "%" }] } };
 		if (metric === "network") {
@@ -3698,6 +3770,9 @@ class HaServerHealthCardEditor extends HTMLElement {
 		if (coreCandidates.cpu.length === 1) result.core_cpu_entity = coreCandidates.cpu[0];
 		if (coreCandidates.memory.length === 1) result.core_memory_entity = coreCandidates.memory[0];
 		Object.assign(result, Object.fromEntries(Object.entries(this._overrideDiscovery.automatic || {}).filter(([, entityId]) => entityId)));
+		if (!this._hass?.config?.components?.includes("hassio")) {
+			result.core_update_entity = discoverDockerVersionUpdate(this._hass, this._overrideDiscovery.entities);
+		}
 		return result;
 	}
 
