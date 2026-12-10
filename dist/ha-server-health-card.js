@@ -13,6 +13,9 @@ const CARD_VERSION = "2026.12.2";
 /* ---------------------------------------------------------------------- */
 const TRANSLATIONS = {
 	en: {
+		meta: {
+			name: "English",
+		},
 	common: {
 		unavailable: "Unavailable",
 		unknown: "Unknown",
@@ -223,6 +226,9 @@ const TRANSLATIONS = {
 	},
 	},
 	fr: {
+		meta: {
+			name: "Français",
+		},
 	common: {
 		unavailable: "Indisponible",
 		unknown: "Inconnu",
@@ -433,6 +439,9 @@ const TRANSLATIONS = {
 	},
 	},
 	de: {
+		meta: {
+			name: "Deutsch",
+		},
 	common: {
 		unavailable: "Nicht verfügbar",
 		unknown: "Unbekannt",
@@ -3678,7 +3687,13 @@ class HaServerHealthCardEditor extends HTMLElement {
 					{ value: "always", label: this._t("editor.healthStatusAlways") }, { value: "problems", label: this._t("editor.healthStatusProblems") }, { value: "never", label: this._t("editor.healthStatusNever") },
 				] : key === "health_unavailable_mode" ? [
 					{ value: "percentage", label: this._t("editor.unavailableThresholdPercentage") }, { value: "count", label: this._t("editor.unavailableThresholdCount") },
-				] : [ { value: "auto", label: this._t("editor.auto") }, { value: "de", label: "Deutsch" }, { value: "fr", label: "Français" }, { value: "en", label: "English" } ];
+				] : [
+					{ value: "auto", label: this._t("editor.auto") },
+					...Object.entries(TRANSLATIONS).map(([code, language]) => ({
+						value: code,
+						label: language.meta?.name || code,
+					})),
+				];
 				selector.selector = { select: { mode: "dropdown", options } };
 			}
 			selector.addEventListener("value-changed", (event) => this._valueChanged(event));
