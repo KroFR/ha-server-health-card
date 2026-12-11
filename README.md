@@ -18,7 +18,7 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 
 - Global server health status with configurable visibility and Warning and Critical thresholds
 - Percentage or numeric thresholds for unavailable entities, with individual, wildcard, and Home Assistant label exclusions
-- Monitor Home Assistant, CPU, memory, disk, database, network, and storage
+- Monitor Home Assistant, CPU, memory, disk, database, network, storage, and Disk Lifetime
 - Adapt Home Assistant version and uptime tiles automatically for installations without Supervisor
 - Detect Docker HA Core updates using the optional Version integration and the matching Stable, Beta, or Dev channel
 - Monitor Supervisor system containers and Apps with runtime status, version, CPU, and memory usage
@@ -49,13 +49,14 @@ The card combines native Home Assistant data with entities supplied by optional 
 | Supervisor version and update | Home Assistant | Native update entity |
 | Home Assistant OS version and update | Home Assistant | Native update entity |
 | Devices and entities statistics | Home Assistant | Native registries |
-| Automations, Scripts, Scenes, and Helpers statistics | Home Assistant | Native registries, states, and APIs |
+| Automations, Scripts, Scenes, and Helpers statistics | Home Assistant | Native registries, states, and APIs (administrator accounts only) |
 | Automation Blueprints count | Home Assistant | `blueprint/list` WebSocket API |
 | Available updates | Home Assistant / Version | Native `update` entities, plus a Docker Core binary sensor without Supervisor |
 | Backup status, dates, size, destinations, and history | Home Assistant | Backup entities and Backup Manager APIs |
 | Recorder status and backlog | Home Assistant | Recorder API |
 | Database size | Home Assistant or another integration | Compatible data-size sensor |
 | Home Assistant Core and Supervisor CPU/RAM | Home Assistant | Recorder statistics exposed for the related containers, when available |
+| Disk Lifetime | Home Assistant | Numeric estimated lifetime consumed (%) |
 | Home Assistant Core uptime | [Uptime integration](https://www.home-assistant.io/integrations/uptime/) | Enabled Uptime entity |
 | Host CPU usage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Processor usage |
 | Host memory usage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Memory usage (%) |
@@ -228,6 +229,8 @@ All numeric Health options accept zero or positive values. Percentage thresholds
 | `health_memory_critical` | number | `98` | `%` | Memory Critical threshold. |
 | `health_disk_warning` | number | `85` | `%` | Disk and storage-volume Warning threshold. |
 | `health_disk_critical` | number | `95` | `%` | Disk and storage-volume Critical threshold. |
+| `health_disk_lifetime_warning` | number | `80` | `%` | Disk Lifetime Warning threshold (estimated lifetime consumed). |
+| `health_disk_lifetime_critical` | number | `90` | `%` | Disk Lifetime Critical threshold (estimated lifetime consumed). |
 | `health_database_warning` | number | `1500` | `MB` | Database-size Warning threshold. |
 | `health_database_critical` | number | `3000` | `MB` | Database-size Critical threshold. |
 | `health_backup_size_warning` | number | `1500` | `MB` | Latest-backup-size Warning threshold. |
@@ -354,6 +357,7 @@ Select the Health bar to display the detected issues. Its open or closed state i
 | CPU | 90% | 98% |
 | Memory | 90% | 98% |
 | Disk | 85% | 95% |
+| Disk Lifetime | 80% | 90% |
 | Database size | 1500 MB | 3000 MB |
 | Backup size | 1500 MB | 3000 MB |
 | Database size variation (24 h) | ±25% | ±50% |
@@ -374,7 +378,7 @@ The Home Assistant section displays platform and registry information.
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-| <img width="452" height="253" alt="image" src="https://github.com/user-attachments/assets/431b5e53-96d1-4135-a230-6c135abe8f19" /> | <img width="452" height="252" alt="image" src="https://github.com/user-attachments/assets/4e2521a7-1384-41c7-8b31-d2bc987c8672" /> |
+| <img width="502" height="361" alt="image" src="https://github.com/user-attachments/assets/0fcfab35-5eed-46cb-bf68-2e07e70d096a" /> | <img width="503" height="363" alt="image" src="https://github.com/user-attachments/assets/f6616859-4199-415e-a67d-ae5282a9045f" /> |
 
 Home Assistant statistics are arranged into three groups:
 
@@ -406,9 +410,11 @@ Automatically detected System Monitor network speeds are normalized to `KB/s` wh
 
 Storage volumes are automatically discovered from compatible disk sensors and display the mount point, used and total size, available free space, and usage percentage.
 
+On supported Home Assistant Supervisor installations, the optional **Disk Lifetime** sensor displays the estimated percentage of disk lifetime already consumed. The indicator appears only for valid values from `0` to `100`; it is hidden for missing, `unknown`, or `unavailable` values.
+
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-| <img width="503" height="151" alt="image" src="https://github.com/user-attachments/assets/07cdb94d-05e4-4b71-a848-ef89d997f7dc" /> | <img width="504" height="151" alt="image" src="https://github.com/user-attachments/assets/e14977f8-a6dc-4f28-be40-a935b769d105" /> |
+| <img width="502" height="225" alt="image" src="https://github.com/user-attachments/assets/c2d8ada8-8eb5-4b76-98b3-ffd3fc2a6a5b" /> | <img width="503" height="227" alt="image" src="https://github.com/user-attachments/assets/7431eb97-9ce0-47b9-a435-0fea0afbf258" /> |
 
 Disk Warning and Critical thresholds are applied to storage usage.
 
@@ -479,6 +485,11 @@ For each detected destination available to an administrator account, the card di
 - Install or enable the [Uptime integration](https://www.home-assistant.io/integrations/uptime/)
 - Check that the Uptime entity exists and is enabled
 - Reload the integration, then refresh the dashboard
+
+### Disk Lifetime is missing or its thresholds are disabled
+
+- Confirm that the optional **Disk lifetime** sensor is enabled in Home Assistant and that your storage hardware supports reporting its estimated lifetime (Settings > Devices & services > Home Assistant Supervisor > Home Assistant Host)
+- If the sensor reports `unknown` or `unavailable`, the Storage indicator is hidden and its Health thresholds are grayed out.
 
 ### Database size is not displayed
 
