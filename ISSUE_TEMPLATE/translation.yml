@@ -1,0 +1,80 @@
+name: "Translation"
+description: "Request a language, report an incorrect translation, or suggest better wording."
+title: "[Translation]: "
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve translations! Please search existing issues first. Use BCP 47 language tags with hyphens (for example, `pt-br` or `zh-hans`).
+  - type: dropdown
+    id: request-type
+    attributes:
+      label: Request type
+      options:
+        - Request a new language
+        - Report an incorrect translation
+        - Suggest a translation improvement
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language and code
+      description: Specify the language and its lowercase BCP 47 tag.
+      placeholder: "e.g. Dutch (nl), Brazilian Portuguese (pt-br)"
+    validations:
+      required: true
+  - type: input
+    id: card-version
+    attributes:
+      label: Card version (if reporting an existing translation)
+      placeholder: "e.g. 2026.12.3"
+    validations:
+      required: false
+  - type: input
+    id: location
+    attributes:
+      label: Affected text or location (if applicable)
+      description: Identify the label, section, or translation key.
+      placeholder: "e.g. Backups section / backupCount"
+    validations:
+      required: false
+  - type: textarea
+    id: current
+    attributes:
+      label: Current translation (if applicable)
+      placeholder: "Paste the current text."
+    validations:
+      required: false
+  - type: textarea
+    id: suggested
+    attributes:
+      label: Requested translation or suggested wording
+      description: For a new language, explain the request; for a correction, provide your preferred wording.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Explanation and references (optional)
+      description: Explain the linguistic context or link to official Home Assistant terminology.
+    validations:
+      required: false
+  - type: dropdown
+    id: native-speaker
+    attributes:
+      label: Are you a native speaker of this language?
+      options:
+        - "Yes"
+        - "No"
+        - Prefer not to say
+    validations:
+      required: false
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution (optional)
+      options:
+        - label: I am willing to help review or improve translations.
+          required: false
