@@ -1,4 +1,4 @@
-name: "Question / Help"
+name: "❓ Question / Help"
 description: "Ask a question or request help using HA Server Health Card."
 title: "[Question]: "
 labels: ["question"]
@@ -40,11 +40,8 @@ body:
     attributes:
       label: Home Assistant installation type (if relevant)
       options:
-        - Not relevant / Not sure
         - Home Assistant OS
-        - Home Assistant Supervised
-        - Home Assistant Container
-        - Home Assistant Core
+        - Home Assistant Container (i.e. Docker)
     validations:
       required: false
   - type: textarea
