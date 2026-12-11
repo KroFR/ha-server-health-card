@@ -28,7 +28,7 @@ body:
       label: Home Assistant installation type
       options:
         - Home Assistant OS
-        - Home Assistant Container (i.e. Docker)
+        - Home Assistant Container (e.g. Docker)
     validations:
       required: true
   - type: dropdown
