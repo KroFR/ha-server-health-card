@@ -1,0 +1,70 @@
+name: "Question / Help"
+description: "Ask a question or request help using HA Server Health Card."
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Need help? Please check the README and existing issues first. For reproducible defects, use the Bug Report form instead.
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic
+      options:
+        - Installation / HACS
+        - Card configuration / editor
+        - Monitoring data and entities
+        - Updates, repairs, or backups
+        - Appearance / layout
+        - Compatibility
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: card-version
+    attributes:
+      label: Card version (if applicable)
+      placeholder: "e.g. 2026.12.3"
+    validations:
+      required: false
+  - type: input
+    id: ha-version
+    attributes:
+      label: Home Assistant version (if applicable)
+      placeholder: "e.g. 2026.12.1"
+    validations:
+      required: false
+  - type: dropdown
+    id: installation-type
+    attributes:
+      label: Home Assistant installation type (if relevant)
+      options:
+        - Not relevant / Not sure
+        - Home Assistant OS
+        - Home Assistant Supervised
+        - Home Assistant Container
+        - Home Assistant Core
+    validations:
+      required: false
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Explain what you are trying to achieve and where you need help.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried? (optional)
+      description: Include documentation or troubleshooting steps already checked.
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context (optional)
+      description: Add screenshots or configuration snippets, without sensitive information.
+    validations:
+      required: false
