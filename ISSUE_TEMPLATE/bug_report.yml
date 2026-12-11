@@ -1,0 +1,104 @@
+name: "Bug Report"
+description: "Report a problem with HA Server Health Card."
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. Please search existing issues before submitting and remove personal information from logs or screenshots.
+  - type: input
+    id: card-version
+    attributes:
+      label: Card version
+      description: Version of HA Server Health Card installed.
+      placeholder: "e.g. 2026.12.3"
+    validations:
+      required: true
+  - type: input
+    id: ha-version
+    attributes:
+      label: Home Assistant version
+      placeholder: "e.g. 2026.12.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: installation-type
+    attributes:
+      label: Home Assistant installation type
+      options:
+        - Home Assistant OS
+        - Home Assistant Supervised
+        - Home Assistant Container
+        - Home Assistant Core
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Where does the issue occur?
+      options:
+        - Desktop browser
+        - Mobile browser
+        - Home Assistant companion app (Android)
+        - Home Assistant companion app (iOS)
+        - Multiple environments
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version (if applicable)
+      placeholder: "e.g. Chrome 131, Safari on iOS"
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: Explain what is wrong and which section of the card is affected.
+      placeholder: "What happened?"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the dashboard...
+        2. Configure the card...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      placeholder: "What did you expect to happen?"
+    validations:
+      required: true
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Relevant card configuration (optional)
+      description: Remove tokens, URLs, identifiers, and other private data before sharing.
+      render: yaml
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Browser console errors (optional)
+      description: Paste relevant errors after removing sensitive information.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or screen recordings (optional)
+      description: Drag and drop images or recordings here if useful.
+    validations:
+      required: false
