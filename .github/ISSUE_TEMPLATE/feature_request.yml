@@ -1,4 +1,4 @@
-name: "Feature Request"
+name: "💡 Feature Request"
 description: "Suggest a new feature or improvement for HA Server Health Card."
 title: "[Feature]: "
 labels: ["enhancement"]
@@ -13,11 +13,8 @@ body:
       label: Area of the card
       options:
         - Health monitoring and statistics
-        - Updates, repairs, or backups
         - Card layout and appearance
         - Card configuration / editor
-        - Compatibility
-        - Accessibility
         - Other
     validations:
       required: true
