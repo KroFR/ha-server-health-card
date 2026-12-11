@@ -29,7 +29,6 @@ body:
       options:
         - Home Assistant OS
         - Home Assistant Container (i.e. Docker)
-        - Not sure
     validations:
       required: true
   - type: dropdown
