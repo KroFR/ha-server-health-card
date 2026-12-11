@@ -1,4 +1,4 @@
-name: "Translation"
+name: "🌍 Translation"
 description: "Request a language, report an incorrect translation, or suggest better wording."
 title: "[Translation]: "
 labels: ["translation"]
@@ -68,7 +68,6 @@ body:
       options:
         - "Yes"
         - "No"
-        - Prefer not to say
     validations:
       required: false
   - type: checkboxes
