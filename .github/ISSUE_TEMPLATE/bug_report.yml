@@ -1,4 +1,4 @@
-name: "Bug Report"
+name: "🐛 Bug Report"
 description: "Report a problem with HA Server Health Card."
 title: "[Bug]: "
 labels: ["bug"]
@@ -28,9 +28,7 @@ body:
       label: Home Assistant installation type
       options:
         - Home Assistant OS
-        - Home Assistant Supervised
-        - Home Assistant Container
-        - Home Assistant Core
+        - Home Assistant Container (i.e.: Docker)
         - Not sure
     validations:
       required: true
