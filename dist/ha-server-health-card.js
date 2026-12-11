@@ -2260,11 +2260,16 @@ class HaServerHealthCard extends HTMLElement {
 			return `<span class="section-summary database-section-summary" data-section-summary="${id}">${this._summaryItem("Size", size, sizeLevel)}${this._summaryItem("Growth", growthPercent)}</span>`;
 		}
 		if (id === "storage") {
-			return `<span class="section-summary" data-section-summary="${id}">${Object.entries(this._systemMonitorDisks()).slice(0, 3).map(([mount, disk]) => {
+			const diskItems = Object.entries(this._systemMonitorDisks()).slice(0, 3).map(([mount, disk]) => {
 				const percent = this._diskUsage(disk).percent;
 				const level = this._healthLevelFor("disk", percent);
 				return this._summaryItem(mount, Number.isFinite(percent) ? `${Math.round(percent)}%` : this._t("common.notAvailable"), level);
-			}).join("")}</span>`;
+			}).join("");
+			const lifetime = this._diskLifetime();
+			const lifetimeItem = lifetime
+				? this._summaryItem(this._t("labels.diskLifetime"), `${new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(lifetime.value)}%`, this._healthLevelFor("diskLifetime", lifetime.value))
+				: "";
+			return `<span class="section-summary" data-section-summary="${id}">${diskItems}${lifetimeItem}</span>`;
 		}
 		if (id === "backups") {
 			const backup = this._backupHealth();
