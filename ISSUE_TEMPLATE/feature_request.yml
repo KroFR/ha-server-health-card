@@ -1,0 +1,52 @@
+name: "Feature Request"
+description: "Suggest a new feature or improvement for HA Server Health Card."
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea! Please check existing issues to avoid duplicates.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area of the card
+      options:
+        - Health monitoring and statistics
+        - Updates, repairs, or backups
+        - Card layout and appearance
+        - Card configuration / editor
+        - Compatibility
+        - Accessibility
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What limitation or need would this feature address?
+      placeholder: "When I use the card, I would like to..."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you would like the feature to work.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+      description: Mention any workaround or alternative approach.
+    validations:
+      required: false
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples, mockups, or additional context (optional)
+      description: Include screenshots, links, or examples if useful.
+    validations:
+      required: false
