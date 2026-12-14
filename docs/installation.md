@@ -1,4 +1,4 @@
-# Installation
+# 📦 Installation
 
 #### Marketplace (HA 2026.11 and newer)
  
