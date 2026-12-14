@@ -24,12 +24,6 @@ The Home Assistant section displays platform and registry information.
 | ----------- | ---------- |
 | <img width="502" height="361" alt="image" src="https://github.com/user-attachments/assets/0fcfab35-5eed-46cb-bf68-2e07e70d096a" /> | <img width="503" height="363" alt="image" src="https://github.com/user-attachments/assets/f6616859-4199-415e-a67d-ae5282a9045f" /> |
 
-Home Assistant statistics are arranged into three groups:
-
-Unavailable-entity Health analysis waits for Home Assistant registry data before evaluating the configured percentage or count threshold. This avoids temporary alerts during dashboard loading.
-
-The Entities summary displays the effective number of unavailable entities after exclusions. When unavailable entities are actually removed from the calculation, the number appears below **Unavailable** as `filtered`. The indicator is hidden when no currently unavailable entity is filtered.
-
 ## 🖥️ System
 
 The System section combines data from several sources. System Monitor supplies host CPU, memory, disk usage, IPv4 address, and host uptime. The Uptime integration supplies Core uptime here on both Home Assistant OS and Container installations. When matching Recorder statistics are available, the card displays CPU and RAM usage for Home Assistant Core and Supervisor. Core CPU and RAM tiles are hidden individually if their metrics are missing; an empty Core group is hidden on Container installations. System Monitor host metrics are not substituted for Core container metrics.
