@@ -23,15 +23,20 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 - **Containers & Apps:** detailed Supervisor monitoring for administrator accounts.
 - **Easy customization:** automatic entity discovery, visual editor, reorderable sections, and English, French, and German translations.
 
-## 📦 Quick installation
+## 📦 Installation
 
-Install **HA Server Health Card** from the Home Assistant Marketplace (2026.11+) or HACS on earlier releases. Then add it to a dashboard using the visual editor.
+Install **HA Server Health Card** from the Home Assistant Marketplace (2026.11+).
 
-```yaml
-type: custom:ha-server-health-card
-```
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=KroFR&repository=ha-server-health-card)
 
-For manual installation and resource configuration, see the [installation guide](docs/installation.md).
+or
+
+- Open the Marketplace
+- Search for **HA Server Health Card**
+- Select the card and install it
+- The Marketplace installs the plugin and adds it as a dashboard resource
+
+For HACS or manual installation instructions, including resource configuration, see the [installation guide](docs/installation.md).
 
 ## ℹ️ Requirements
 
