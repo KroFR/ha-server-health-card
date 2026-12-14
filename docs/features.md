@@ -1,4 +1,4 @@
-# Features and sections
+# ✨ Features and sections
 
 ## ❤️ Health analysis
 
