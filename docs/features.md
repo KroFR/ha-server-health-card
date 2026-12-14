@@ -14,7 +14,7 @@ Select the Health bar to display the detected issues. Its open or closed state i
 | ----------- | ---------- |
 | <img width="451" height="183" alt="image" src="https://github.com/user-attachments/assets/0c591d51-88a0-4f2e-aa74-787b9f5aa6b2" /> | <img width="455" height="187" alt="image" src="https://github.com/user-attachments/assets/5a90bf43-08bc-460d-95ff-4f5c289a7d6d" /> |
 
-See the [Health analysis configuration](docs/configuration.md#health-analysis) guide for default thresholds and configuration details.
+See the [Health analysis configuration](configuration.md#health-analysis) guide for default thresholds and configuration details.
 
 ## 🏠 Home Assistant
 
