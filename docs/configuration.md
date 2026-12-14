@@ -1,4 +1,4 @@
-# Configuration reference
+# ⚙️ Configuration reference
 
 ## Configuration
 
