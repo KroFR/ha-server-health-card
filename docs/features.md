@@ -14,27 +14,7 @@ Select the Health bar to display the detected issues. Its open or closed state i
 | ----------- | ---------- |
 | <img width="451" height="183" alt="image" src="https://github.com/user-attachments/assets/0c591d51-88a0-4f2e-aa74-787b9f5aa6b2" /> | <img width="455" height="187" alt="image" src="https://github.com/user-attachments/assets/5a90bf43-08bc-460d-95ff-4f5c289a7d6d" /> |
 
-#### Default thresholds
-
-| Metric | Warning | Critical |
-|---|---:|---:|
-| CPU | 90% | 98% |
-| Memory | 90% | 98% |
-| Disk | 85% | 95% |
-| Disk Lifetime | 80% | 90% |
-| Database size | 1500 MB | 3000 MB |
-| Backup size | 1500 MB | 3000 MB |
-| Database size variation (24 h) | ±25% | ±50% |
-| Backup size variation | ±25% | ±50% |
-| Unavailable entities (`percentage`) | 5% | 15% |
-| Unavailable entities (`count`) | 5 entities | 15 entities |
-| Available updates | 10 | 20 |
-
-Additional checks are enabled by default for:
-
-- Home Assistant Core updates
-- Home Assistant OS updates
-- Failed backups, including the affected destination when reported by Home Assistant
+See the [Health analysis configuration](docs/configuration.md#health-analysis) guide for default thresholds and configuration details.
 
 ## 🏠 Home Assistant
 
