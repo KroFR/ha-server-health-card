@@ -26,6 +26,7 @@ The card combines native Home Assistant data with entities supplied by optional 
 | Recorder status and backlog | Home Assistant | Recorder API | No |
 | Database size | Home Assistant or another integration | Compatible data-size sensor | No |
 | Home Assistant Core and Supervisor CPU/RAM | Home Assistant | Recorder statistics exposed for the related containers, when available | No |
+| Containers & Apps | Home Assistant Supervisor | Supervisor API for system containers and installed Apps, including status, version, CPU, memory, and updates | Yes |
 | Disk Lifetime | Home Assistant | Numeric estimated lifetime consumed (%) | No |
 | Home Assistant Core uptime | [Uptime integration](https://www.home-assistant.io/integrations/uptime/) | Enabled Uptime entity | No |
 | Host CPU usage | [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) | Processor usage | No |
