@@ -41,7 +41,7 @@ For HACS or manual installation instructions, including resource configuration, 
 ## ℹ️ Requirements
 
 - Home Assistant 2025.1 or newer recommended.
-- Optional integrations such as **System Monitor**, **Uptime**, and **Version** provide additional metrics.
+- Optional integrations such as **[System Monitor](https://www.home-assistant.io/integrations/systemmonitor/)**, **[Uptime](https://www.home-assistant.io/integrations/uptime/)**, and **[Version](https://www.home-assistant.io/integrations/version/)** provide additional metrics.
 - Some Supervisor, backup, and Blueprint information requires an administrator account.
 - Missing optional sensors do not prevent the other sections from working.
 
