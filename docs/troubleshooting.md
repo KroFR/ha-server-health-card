@@ -1,4 +1,4 @@
-# Troubleshooting
+# 🛠️ Troubleshooting
 
 ### System tiles display Not available
 
