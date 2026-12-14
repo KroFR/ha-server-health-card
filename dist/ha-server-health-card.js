@@ -6,7 +6,7 @@
  * License: MIT
  */
 
-const CARD_VERSION = "2026.12.4";
+const CARD_VERSION = "2026.12.5";
 
 /* ---------------------------------------------------------------------- */
 /*  Languages                                                             */
@@ -2166,6 +2166,7 @@ class HaServerHealthCard extends HTMLElement {
 		if (currentSide && freshSide) currentSide.replaceChildren(...freshSide.childNodes);
 		this._bindMoreInfo(section);
 		this._bindNavigation(section);
+		this._bindAutomationTooltip();
 		this._bindBackupDetails(section);
 		this._bindContainerGroups(section);
 	}
@@ -2440,6 +2441,9 @@ class HaServerHealthCard extends HTMLElement {
 		const canNavigateConfiguration = this._hass?.user?.is_admin === true;
 		const renderStats = (stats) => stats.map(([value, label, level, path, detail = "", tooltip = ""]) => {
 			const navigation = canNavigateConfiguration && path ? ` data-navigate="${this._escape(path)}"` : "";
+			if (tooltip && label === this._t("labels.automations")) {
+				return `<div class="automation-stat-wrap"><button type="button" class="instance-stat ${navigation ? "is-clickable" : "is-static"}" data-automation-counter${navigation} aria-expanded="false" aria-describedby="automation-count-tooltip"><strong>${this._escape(value ?? "--")}</strong><small>${this._escape(label)}</small></button><div class="automation-tooltip" id="automation-count-tooltip" role="tooltip"><span>${this._escape(this._t("labels.activeAutomations"))}: ${this._escape(automationStates.active)}</span><span>${this._escape(this._t("labels.inactiveAutomations"))}: ${this._escape(automationStates.inactive)}</span></div></div>`;
+			}
 			return `<button type="button" class="instance-stat ${safeToken(level, ["", "warning", "critical"])} ${navigation ? "is-clickable" : "is-static"}"${navigation} title="${this._escape(tooltip || label)}"><strong>${this._escape(value ?? "--")}</strong><small>${this._escape(label)}</small>${detail ? `<em class="instance-stat-detail">${this._escape(detail)}</em>` : ""}</button>`;
 		}).join("");
 		return this._renderSection("home-assistant", "mdi:home-assistant", this._t("sections.systemVersions"), `
@@ -3136,9 +3140,32 @@ class HaServerHealthCard extends HTMLElement {
 		window.location.assign(path);
 	}
 
+	_bindAutomationTooltip() {
+		if (this._automationTooltipBound) return;
+		this._automationTooltipBound = true;
+		this.shadowRoot.addEventListener("click", (event) => {
+			if (event.composedPath().some((node) => node?.hasAttribute?.("data-automation-counter"))) return;
+			this.shadowRoot.querySelectorAll("[data-automation-counter]").forEach((button) => button.setAttribute("aria-expanded", "false"));
+		});
+		this.shadowRoot.addEventListener("keydown", (event) => {
+			if (event.key !== "Escape") return;
+			this.shadowRoot.querySelectorAll('[data-automation-counter][aria-expanded="true"]').forEach((button) => {
+				button.setAttribute("aria-expanded", "false");
+				button.focus();
+			});
+		});
+	}
+
 	_bindNavigation(root = this.shadowRoot) {
 		root.querySelectorAll("[data-navigate]").forEach((element) => {
-			element.addEventListener("click", () => {
+			element.addEventListener("click", (event) => {
+				if (element.hasAttribute("data-automation-counter") && window.matchMedia("(hover: none) and (pointer: coarse)").matches && event.detail !== 0) {
+					if (element.getAttribute("aria-expanded") !== "true") {
+						element.setAttribute("aria-expanded", "true");
+						return;
+					}
+					element.setAttribute("aria-expanded", "false");
+				}
 				const path = element.dataset.navigate;
 				if (element.classList.contains("backup-detail-row")) this._navigateBackup(path);
 				else this._navigate(path);
@@ -3207,6 +3234,7 @@ class HaServerHealthCard extends HTMLElement {
 		});
 		this._bindMoreInfo();
 		this._bindNavigation();
+		this._bindAutomationTooltip();
 		this._bindHealthDetails();
 		this._bindBackupDetails();
 		this._bindContainerGroups();
@@ -3430,6 +3458,7 @@ class HaServerHealthCard extends HTMLElement {
 			.version-tile small { overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.1; text-overflow:ellipsis; white-space:nowrap; } .version-tile strong { margin-top:2px; overflow:hidden; font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.15; text-overflow:ellipsis; white-space:nowrap; } .version-tile em { margin-top:3px; overflow:hidden; color:var(--green); font-size:var(--sh-font-small); font-style:normal; line-height:1.15; text-overflow:ellipsis; white-space:nowrap; }
 			.version-tile.has-update { border-color:var(--orange); } .version-tile.has-update ha-icon,.version-tile.has-update em { color:var(--orange); } .installation-tile { cursor:default; }
 			.instance-group { margin-top:8px; padding:9px 10px 10px; border:1px solid var(--divider-color); border-radius:9px; background:var(--ha-server-tile-background); } .instance-group-title { margin:0 0 8px; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); line-height:1.2; text-transform:uppercase; letter-spacing:.04em; } .instance-summary { display:grid; gap:10px 14px; } .configuration-summary { grid-template-columns:repeat(var(--configuration-columns,5),minmax(0,1fr)); } .entities-summary { grid-template-columns:repeat(4,minmax(0,1fr)); } .automation-summary { grid-template-columns:repeat(var(--automation-columns,4),minmax(0,1fr)); }
+			.automation-stat-wrap { position:relative; min-width:0; } .automation-stat-wrap > .instance-stat { width:100%; } .automation-tooltip { display:none; position:absolute; z-index:10; left:0; bottom:calc(100% + 6px); min-width:max-content; padding:7px 10px; border:1px solid var(--divider-color); border-radius:6px; background:var(--card-background-color); color:var(--primary-text-color); box-shadow:0 3px 12px rgba(0,0,0,.2); font-size:var(--sh-font-small); pointer-events:none; } .automation-tooltip span { display:block; line-height:1.6; } .automation-stat-wrap:has([aria-expanded="true"]) .automation-tooltip { display:block; } @media (hover:hover) and (pointer:fine) { .automation-stat-wrap:hover .automation-tooltip { display:block; } }
 			.instance-stat { display:flex; flex-direction:column; min-width:0; padding:0; border:0; color:inherit; background:transparent; font:inherit; text-align:left; cursor:default; } .instance-stat.is-clickable { cursor:pointer; } .instance-stat.is-clickable:hover strong,.instance-stat.is-clickable:focus-visible strong { color:var(--primary-color); } .instance-stat.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:3px; border-radius:4px; } .instance-stat strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.2; } .instance-stat small { margin-top:2px; overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.2; text-overflow:ellipsis; white-space:nowrap; } .instance-stat-detail { margin-top:2px; color:var(--secondary-text-color); font-size:10px; font-style:normal; line-height:1.15; white-space:nowrap; } .instance-stat.warning strong,.instance-stat.warning small { color:var(--orange); }
 			.system-info-tile strong { white-space:normal; overflow-wrap:anywhere; } .optional-integration-tile.is-missing,.mini-graph.is-missing { cursor:help; } .optional-integration-tile.is-missing ha-icon,.optional-integration-tile.is-missing strong,.mini-graph.is-missing ha-icon,.mini-graph.is-missing strong { color:var(--secondary-text-color); }
 			.network-interfaces { display:grid; gap:9px; } .network-interface + .network-interface { padding-top:9px; border-top:1px solid var(--divider-color); } .info-grid,.traffic-grid,.health-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:7px; }
