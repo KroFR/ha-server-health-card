@@ -1,4 +1,4 @@
-# Integrations and data sources
+# 📈 Integrations and data sources
 
 - Home Assistant 2025.1 or newer recommended
 - [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) is recommended for host CPU, memory, disk, uptime, IP address, network, storage, and swap metrics
