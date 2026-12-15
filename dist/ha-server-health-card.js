@@ -16,6 +16,19 @@ const TRANSLATIONS = {
 		meta: {
 			name: "English",
 		},
+		diagnostic: {
+			missing: "Sensor not found",
+			stoppedTitle: "App stopped",
+			stoppedMessage: "CPU and RAM metrics are unavailable while the App is not running.",
+			disabled: "Sensor disabled in Home Assistant",
+			unknown: "Sensor has no valid data",
+			unavailable: "Sensor temporarily unavailable",
+			recorder: "No Recorder statistics available",
+			history: "No recent Recorder data available",
+			ambiguous: "Multiple matching sensors found",
+			help: "Enable the CPU and Memory percentage sensors under Settings > Devices & services > Home Assistant Supervisor > {app}.",
+			title: "Missing metrics",
+		},
 	common: {
 		unavailable: "Unavailable",
 		unknown: "Unknown",
@@ -233,6 +246,19 @@ const TRANSLATIONS = {
 		meta: {
 			name: "Français",
 		},
+		diagnostic: {
+			missing: "Capteur introuvable",
+			stoppedTitle: "App arrêtée",
+			stoppedMessage: "Les métriques CPU et RAM sont indisponibles tant qu'elle n'est pas démarrée.",
+			disabled: "Capteur désactivé dans Home Assistant",
+			unknown: "Le capteur ne fournit aucune donnée valide",
+			unavailable: "Capteur temporairement indisponible",
+			recorder: "Aucune statistique Recorder disponible",
+			history: "Aucune donnée Recorder récente",
+			ambiguous: "Plusieurs capteurs correspondants",
+			help: "Activez les capteurs CPU et mémoire dans Paramètres > Appareils et services > Home Assistant Supervisor > {app}.",
+			title: "Données manquantes",
+		},
 	common: {
 		unavailable: "Indisponible",
 		unknown: "Inconnu",
@@ -449,6 +475,19 @@ const TRANSLATIONS = {
 	de: {
 		meta: {
 			name: "Deutsch",
+		},
+		diagnostic: {
+			missing: "Sensor nicht gefunden",
+			stoppedTitle: "App gestoppt",
+			stoppedMessage: "CPU- und RAM-Werte sind nicht verfügbar, solange sie nicht läuft.",
+			disabled: "Sensor in Home Assistant deaktiviert",
+			unknown: "Sensor liefert keine gültigen Daten",
+			unavailable: "Sensor vorübergehend nicht verfügbar",
+			recorder: "Keine Recorder-Statistiken verfügbar",
+			history: "Keine aktuellen Recorder-Daten",
+			ambiguous: "Mehrere passende Sensoren gefunden",
+			help: "CPU- und Arbeitsspeicher-Sensoren unter Einstellungen > Geräte & Dienste > Home Assistant Supervisor > {app} aktivieren.",
+			title: "Fehlende Messwerte",
 		},
 	common: {
 		unavailable: "Nicht verfügbar",
@@ -1494,6 +1533,36 @@ class HaServerHealthCard extends HTMLElement {
 		return /(memory|ram)/.test(text) && !/free|available|limit|swap/.test(text) ? entry.entity_id : null;
 	}
 
+	_diagnoseContainerMetric(entries, statisticIds, metric, selectedEntity) {
+		if (selectedEntity && Number.isFinite(this._latestRecorderMean(selectedEntity))) return null;
+		const candidates = entries.filter((entry) => {
+			const text = this._normalizeContainerIdentity([
+				entry.entity_id, entry.unique_id, entry.translation_key, entry.original_name,
+				this._state(entry.entity_id)?.attributes?.friendly_name,
+			].join(" "));
+			return metric === "cpu" ? text.includes("cpu") && !/temperature|frequency|load average/.test(text)
+				: /(memory|ram)/.test(text) && !/free|available|limit|swap/.test(text);
+		});
+		if (!candidates.length) return "missing";
+		const enabled = candidates.filter((entry) => entry.disabled_by == null && !entry.hidden);
+		if (!enabled.length) return "disabled";
+		if (enabled.length > 1) return "ambiguous";
+		const entry = enabled[0];
+		const state = this._state(entry.entity_id);
+		if (!state) return "unknown";
+		if (state.state === "unavailable") return "unavailable";
+		if (state.state === "unknown" || state.attributes?.unit_of_measurement !== "%"
+			|| state.attributes?.state_class !== "measurement" || !Number.isFinite(Number(state.state))) return "unknown";
+		if (!statisticIds.has(entry.entity_id)) return "recorder";
+		return "history";
+	}
+
+	_containerDiagnostics(item) {
+		return [["cpu", item?.diagnostics?.cpu], ["ram", item?.diagnostics?.ram]]
+			.filter(([metric, reason]) => reason && !Number.isFinite(this._latestRecorderMean(metric === "cpu" ? item.cpuEntity : item.ramEntity)))
+			.map(([metric, reason]) => `${metric === "cpu" ? this._t("labels.cpuShort") : this._t("labels.ramShort")}: ${this._t(`diagnostic.${reason}`)}`);
+	}
+
 	_deviceMetrics(entries, statisticIds) {
 		const candidates = (metric) => entries
 			.map((entry) => this._containerMetric(entry, metric, statisticIds))
@@ -1589,6 +1658,7 @@ class HaServerHealthCard extends HTMLElement {
 					runtimeStatus: infoResult?.status === "fulfilled" ? "running" : "unknown",
 					cpuEntity: match?.metrics?.cpuEntity || null,
 					ramEntity: match?.metrics?.ramEntity || null,
+					diagnosticEntries: match ? (entitiesByDevice.get(match.device.id) || []) : [],
 				};
 			});
 
@@ -1603,6 +1673,7 @@ class HaServerHealthCard extends HTMLElement {
 					...addon,
 					cpuEntity: match?.metrics?.cpuEntity || null,
 					ramEntity: match?.metrics?.ramEntity || null,
+					diagnosticEntries: match ? (entitiesByDevice.get(match.device.id) || []) : [],
 				};
 			});
 
@@ -1622,6 +1693,14 @@ class HaServerHealthCard extends HTMLElement {
 						.map((point) => ({ timestamp: Number(point.start), value: Number(point.mean) }))
 						.filter((point) => Number.isFinite(point.timestamp) && Number.isFinite(point.value)),
 				]));
+			}
+
+			for (const item of [...systems, ...apps]) {
+				item.diagnostics = {
+					cpu: this._diagnoseContainerMetric(item.diagnosticEntries, statisticIds, "cpu", item.cpuEntity),
+					ram: this._diagnoseContainerMetric(item.diagnosticEntries, statisticIds, "ram", item.ramEntity),
+				};
+				delete item.diagnosticEntries;
 			}
 
 			const loadedAt = Date.now();
@@ -1709,8 +1788,15 @@ class HaServerHealthCard extends HTMLElement {
 			: null;
 		const updateVersion = String(updateEntity?.attributes?.latest_version || "").trim();
 		const updateLabel = updateVersion ? `${this._t("labels.updateAvailable")}: ${updateVersion}` : this._t("labels.updateAvailable");
+		const diagnostics = this._containerDiagnostics(item);
+		const appStopped = app && item.state === "stopped";
+		const diagnosticTitle = this._t(appStopped ? "diagnostic.stoppedTitle" : "diagnostic.title");
+		const diagnosticLines = appStopped && diagnostics.length ? [this._t("diagnostic.stoppedMessage")] : diagnostics;
+		const diagnosticHelp = !appStopped && app && diagnostics.some((line) => line.includes(this._t("diagnostic.disabled")))
+			? `<small>${this._escape(this._t("diagnostic.help").replace("{app}", item.name))}</small>` : "";
+		const diagnosticMarkup = diagnosticLines.length ? `<span class="container-diagnostic-wrap"><button type="button" class="container-diagnostic-toggle" data-container-diagnostic aria-expanded="false" aria-label="${this._escape(diagnosticTitle)}"><ha-icon icon="mdi:information-outline"></ha-icon></button><span class="container-diagnostic-popup" role="tooltip"><b>${this._escape(diagnosticTitle)}</b>${diagnosticLines.map((line) => `<span>${this._escape(line)}</span>`).join("")}${diagnosticHelp}</span></span>` : "";
 		const updateBadge = updateAvailable ? `<span class="container-update-badge" title="${this._escape(updateLabel)}" aria-label="${this._escape(updateLabel)}"><ha-icon icon="mdi:arrow-up-bold-circle-outline"></ha-icon>${updateVersion ? `<span>${this._escape(updateVersion)}</span>` : ""}</span>` : "";
-		return `<div class="container-row ${running ? "running" : "stopped"} ${healthLevel}${appSlug ? " is-clickable" : ""}"${navigation}><div class="container-icon"${iconStyle}>${visual}</div><div class="container-main"><div class="container-name-line"><strong>${this._escape(item.name)}</strong>${updateBadge}</div><small>${this._escape(subtitle)}</small></div><small class="container-status"><ha-icon icon="${statusIcon}"></ha-icon>${this._escape(status)}</small><div class="container-stats"><strong>${this._escape(this._containerStatsText(item))}</strong></div></div>`;
+		return `<div class="container-row ${running ? "running" : "stopped"} ${healthLevel}${appSlug ? " is-clickable" : ""}"${navigation}><div class="container-icon"${iconStyle}>${visual}</div><div class="container-main"><div class="container-name-line"><strong>${this._escape(item.name)}</strong>${updateBadge}</div><small>${this._escape(subtitle)}</small></div><small class="container-status"><ha-icon icon="${statusIcon}"></ha-icon>${this._escape(status)}</small><div class="container-stats"><strong>${this._escape(this._containerStatsText(item))}</strong>${diagnosticMarkup}</div></div>`;
 	}
 
 	_renderContainersApps() {
@@ -2167,6 +2253,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._bindMoreInfo(section);
 		this._bindNavigation(section);
 		this._bindAutomationTooltip();
+		this._bindContainerDiagnostics();
 		this._bindBackupDetails(section);
 		this._bindContainerGroups(section);
 	}
@@ -3140,6 +3227,24 @@ class HaServerHealthCard extends HTMLElement {
 		window.location.assign(path);
 	}
 
+	_bindContainerDiagnostics() {
+		if (this._containerDiagnosticsBound) return;
+		this._containerDiagnosticsBound = true;
+		this.shadowRoot.addEventListener("click", (event) => {
+			const button = event.target.closest?.("[data-container-diagnostic]");
+			this.shadowRoot.querySelectorAll("[data-container-diagnostic]").forEach((item) => {
+				item.setAttribute("aria-expanded", String(item === button && item.getAttribute("aria-expanded") !== "true"));
+			});
+			if (button) event.stopPropagation();
+		});
+		this.shadowRoot.addEventListener("keydown", (event) => {
+			if (event.key !== "Escape") return;
+			this.shadowRoot.querySelectorAll('[data-container-diagnostic][aria-expanded="true"]').forEach((button) => {
+				button.setAttribute("aria-expanded", "false"); button.focus();
+			});
+		});
+	}
+
 	_bindAutomationTooltip() {
 		if (this._automationTooltipBound) return;
 		this._automationTooltipBound = true;
@@ -3159,6 +3264,7 @@ class HaServerHealthCard extends HTMLElement {
 	_bindNavigation(root = this.shadowRoot) {
 		root.querySelectorAll("[data-navigate]").forEach((element) => {
 			element.addEventListener("click", (event) => {
+				if (event.target.closest?.("[data-container-diagnostic]")) return;
 				if (element.hasAttribute("data-automation-counter") && window.matchMedia("(hover: none) and (pointer: coarse)").matches && event.detail !== 0) {
 					if (element.getAttribute("aria-expanded") !== "true") {
 						element.setAttribute("aria-expanded", "true");
@@ -3235,6 +3341,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._bindMoreInfo();
 		this._bindNavigation();
 		this._bindAutomationTooltip();
+		this._bindContainerDiagnostics();
 		this._bindHealthDetails();
 		this._bindBackupDetails();
 		this._bindContainerGroups();
@@ -3486,7 +3593,17 @@ class HaServerHealthCard extends HTMLElement {
 			.storage-volume.warning .storage-meter i { background:var(--orange); } .storage-volume.warning .storage-percent { color:var(--orange); }
 			.storage-volume.critical .storage-meter i { background:var(--red); } .storage-volume.critical .storage-percent { color:var(--red); }
 			.empty { display:flex; justify-content:center; align-items:center; gap:6px; padding:12px; color:var(--green); font-size:11px; }
-			.containers-apps { display:grid; gap:9px; } .containers-group { overflow:hidden; border:1px solid var(--divider-color); border-radius:10px; background:var(--ha-server-tile-background); } .containers-group-head { display:grid; grid-template-columns:minmax(0,1fr) auto 18px; align-items:center; gap:7px; width:100%; padding:8px 10px; border:0; border-bottom:1px solid var(--divider-color); color:var(--primary-text-color); background:transparent; font:inherit; text-align:left; cursor:pointer; } .containers-group.collapsed .containers-group-head { border-bottom:0; } .containers-group-head strong { color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); text-transform:uppercase; letter-spacing:.04em; } .containers-group-head span,.containers-summary { color:var(--primary-text-color); font-size:10px; font-weight:600; white-space:nowrap; } .containers-group-head ha-icon { color:var(--secondary-text-color); --mdc-icon-size:17px; } .container-list { display:grid; } .containers-group.collapsed .container-list { display:none; } .container-row { display:grid; grid-template-columns:34px minmax(0,1fr) auto; grid-template-areas:"icon main status" "icon stats stats"; align-items:center; gap:4px 9px; min-width:0; padding:8px 10px; border-bottom:1px solid var(--divider-color); } .containers-group[data-container-group="apps"] .container-row.is-clickable { cursor:pointer; } .containers-group[data-container-group="apps"] .container-row.is-clickable:hover,.containers-group[data-container-group="apps"] .container-row.is-clickable:focus-visible { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .containers-group[data-container-group="apps"] .container-row.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:-1px; } .container-row:last-child { border-bottom:0; } .container-icon { grid-area:icon; display:grid; place-items:center; width:30px; height:30px; overflow:hidden; border-radius:50%; color:var(--container-icon-color,var(--secondary-text-color)); background:color-mix(in srgb,var(--container-icon-color,var(--secondary-text-color)) 12%,transparent); } .container-icon ha-icon { --mdc-icon-size:17px; color:inherit; } .container-icon img { width:20px; height:20px; object-fit:contain; } .containers-group[data-container-group="apps"] .container-icon { background:transparent; border-radius:0; } .containers-group[data-container-group="apps"] .container-icon img { width:25px; height:25px; } .container-main { grid-area:main; min-width:0; } .container-name-line { display:flex; align-items:center; gap:6px; min-width:0; } .container-name-line > strong { min-width:0; flex:0 1 auto; } .container-main strong,.container-main small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .container-main strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); } .container-main small { margin-top:2px; color:var(--secondary-text-color); font-size:10px; } .container-update-badge { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; color:var(--orange); background:transparent; font-size:10px; font-weight:600; white-space:nowrap; } .container-update-badge ha-icon { --mdc-icon-size:16px; color:inherit; transform:translateY(-1px); } .container-update-badge span { color:inherit; font-size:inherit; font-weight:inherit; } .container-status { grid-area:status; display:inline-flex; align-items:center; gap:4px; justify-self:end; margin:0; padding:2px 6px; border-radius:999px; color:var(--green); background:color-mix(in srgb,var(--green) 13%,transparent); font-size:10px; font-weight:500; white-space:nowrap; } .container-status ha-icon { flex:0 0 auto; --mdc-icon-size:12px; } .container-row.stopped .container-status { color:var(--secondary-text-color); background:color-mix(in srgb,var(--secondary-text-color) 10%,transparent); } .container-stats { grid-area:stats; min-width:0; } .container-stats strong { display:block; overflow:hidden; color:var(--primary-text-color); font-size:10px; font-weight:600; line-height:1.25; text-overflow:ellipsis; white-space:nowrap; } .container-row.warning .container-stats strong { color:var(--orange); } .container-row.critical .container-stats strong { color:var(--red); }
+			.containers-apps { display:grid; gap:9px; } .containers-group { overflow:hidden; border:1px solid var(--divider-color); border-radius:10px; background:var(--ha-server-tile-background); } .containers-group-head { display:grid; grid-template-columns:minmax(0,1fr) auto 18px; align-items:center; gap:7px; width:100%; padding:8px 10px; border:0; border-bottom:1px solid var(--divider-color); color:var(--primary-text-color); background:transparent; font:inherit; text-align:left; cursor:pointer; } .containers-group.collapsed .containers-group-head { border-bottom:0; } .containers-group-head strong { color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); text-transform:uppercase; letter-spacing:.04em; } .containers-group-head span,.containers-summary { color:var(--primary-text-color); font-size:10px; font-weight:600; white-space:nowrap; } .containers-group-head ha-icon { color:var(--secondary-text-color); --mdc-icon-size:17px; } .container-list { display:grid; } .containers-group.collapsed .container-list { display:none; } .container-row { display:grid; grid-template-columns:34px minmax(0,1fr) auto; grid-template-areas:"icon main status" "icon stats stats"; align-items:center; gap:4px 9px; min-width:0; padding:8px 10px; border-bottom:1px solid var(--divider-color); } .containers-group[data-container-group="apps"] .container-row.is-clickable { cursor:pointer; } .containers-group[data-container-group="apps"] .container-row.is-clickable:hover,.containers-group[data-container-group="apps"] .container-row.is-clickable:focus-visible { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .containers-group[data-container-group="apps"] .container-row.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:-1px; } .container-row:last-child { border-bottom:0; } .container-icon { grid-area:icon; display:grid; place-items:center; width:30px; height:30px; overflow:hidden; border-radius:50%; color:var(--container-icon-color,var(--secondary-text-color)); background:color-mix(in srgb,var(--container-icon-color,var(--secondary-text-color)) 12%,transparent); } .container-icon ha-icon { --mdc-icon-size:17px; color:inherit; } .container-icon img { width:20px; height:20px; object-fit:contain; } .containers-group[data-container-group="apps"] .container-icon { background:transparent; border-radius:0; } .containers-group[data-container-group="apps"] .container-icon img { width:25px; height:25px; } .container-main { grid-area:main; min-width:0; } .container-name-line { display:flex; align-items:center; gap:6px; min-width:0; } .container-name-line > strong { min-width:0; flex:0 1 auto; } .container-main strong,.container-main small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .container-main strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); } .container-main small { margin-top:2px; color:var(--secondary-text-color); font-size:10px; } .container-update-badge { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; color:var(--orange); background:transparent; font-size:10px; font-weight:600; white-space:nowrap; } .container-update-badge ha-icon { --mdc-icon-size:16px; color:inherit; transform:translateY(-1px); } .container-update-badge span { color:inherit; font-size:inherit; font-weight:inherit; } .container-status { grid-area:status; display:inline-flex; align-items:center; gap:4px; justify-self:end; margin:0; padding:2px 6px; border-radius:999px; color:var(--green); background:color-mix(in srgb,var(--green) 13%,transparent); font-size:10px; font-weight:500; white-space:nowrap; } .container-status ha-icon { flex:0 0 auto; --mdc-icon-size:12px; } .container-row.stopped .container-status { color:var(--secondary-text-color); background:color-mix(in srgb,var(--secondary-text-color) 10%,transparent); } .container-stats { grid-area:stats; min-width:0; } .container-stats strong { display:inline-block; vertical-align:middle; overflow:hidden; color:var(--primary-text-color); font-size:10px; font-weight:600; line-height:1.25; text-overflow:ellipsis; white-space:nowrap; } .container-row.warning .container-stats strong { color:var(--orange); } .container-row.critical .container-stats strong { color:var(--red); }
+			.container-diagnostic-wrap { position:relative; display:inline-flex; align-items:center; margin-left:4px; vertical-align:middle; transform: translateY(-2px);}
+			.container-diagnostic-toggle { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; background:transparent; color:var(--secondary-text-color); cursor:pointer; }
+			.container-diagnostic-toggle ha-icon { --mdc-icon-size:15px; }
+			.container-diagnostic-toggle:focus-visible { outline:1px solid var(--primary-color); border-radius:4px; }
+			.container-diagnostic-popup { display:none; position:absolute; z-index:20; left:0; bottom:calc(100% + 5px); width:max-content; max-width:min(290px,75vw); padding:9px; border:1px solid var(--divider-color); border-radius:7px; background:var(--card-background-color); color:var(--primary-text-color); box-shadow:0 3px 12px rgba(0,0,0,.25); font-size:11px; font-weight:400; line-height:1.5; white-space:normal; }
+			.container-diagnostic-popup b,.container-diagnostic-popup span,.container-diagnostic-popup small { display:block; white-space:normal; }
+			.container-diagnostic-popup small { margin-top:5px; color:var(--secondary-text-color); }
+			.container-diagnostic-toggle[aria-expanded="true"] + .container-diagnostic-popup { display:block; }
+			@media (hover:hover) and (pointer:fine) { .container-diagnostic-toggle:hover + .container-diagnostic-popup { display:block; } }
+			.containers-group:has(.container-diagnostic-toggle) { overflow:visible; }
 			.backup-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 			.backup-locations { margin-top:9px; padding:9px 10px 4px; border:1px solid var(--divider-color); border-radius:10px; background:var(--ha-server-tile-background); }
 			.backup-agent-list { display:grid; }
