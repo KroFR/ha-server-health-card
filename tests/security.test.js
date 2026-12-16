@@ -208,3 +208,26 @@ test('HTML attributes escape quotes in image and navigation paths', () => {
 	assert.doesNotMatch(update, /icon="[^"]*" onerror=/);
 	assert.match(update, /&quot;/);
 });
+
+
+test('Backup navigation rejects unsafe destinations', () => {
+	const instance = card();
+	const context = require('./fixtures/card.cjs').context;
+	const destinations = [];
+	context.window.location = { assign: (path) => destinations.push(path) };
+	for (const path of [null, '', 123, '//evil.example/path', 'https://evil.example/', 'javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:msgbox(1)', '/\\evil.example', '/config/backup/\nmalicious', '/config/backup/\u007fmalicious']) {
+		instance._navigateBackup(path);
+	}
+	assert.deepEqual(destinations, []);
+});
+
+test('Backup navigation preserves internal Home Assistant paths', () => {
+	const instance = card();
+	const context = require('./fixtures/card.cjs').context;
+	const destinations = [];
+	context.window.location = { assign: (path) => destinations.push(path) };
+	for (const path of ['/config/backup/details/123', '/config/backup/details/abc%2Fdef', '/config/backup/settings']) {
+		instance._navigateBackup(path);
+	}
+	assert.deepEqual(destinations, ['/config/backup/details/123', '/config/backup/details/abc%2Fdef', '/config/backup/settings']);
+});
