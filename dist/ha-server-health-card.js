@@ -3322,7 +3322,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_navigate(path) {
-		if (!path || typeof path !== "string") return;
+		if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(path)) return;
 		history.pushState(null, "", path);
 		window.dispatchEvent(new CustomEvent("location-changed"));
 	}
