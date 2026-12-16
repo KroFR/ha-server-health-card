@@ -18,6 +18,7 @@ const TRANSLATIONS = {
 		},
 		diagnostic: {
 			missing: "Sensor not found",
+			invalid: "No valid sensor value",
 			stoppedTitle: "App stopped",
 			stoppedMessage: "CPU and RAM metrics are unavailable while the App is not running.",
 			disabled: "Sensor disabled in Home Assistant",
@@ -248,6 +249,7 @@ const TRANSLATIONS = {
 		},
 		diagnostic: {
 			missing: "Capteur introuvable",
+			invalid: "Valeur du capteur invalide",
 			stoppedTitle: "App arrêtée",
 			stoppedMessage: "Les métriques CPU et RAM sont indisponibles tant qu'elle n'est pas démarrée.",
 			disabled: "Capteur désactivé dans Home Assistant",
@@ -478,6 +480,7 @@ const TRANSLATIONS = {
 		},
 		diagnostic: {
 			missing: "Sensor nicht gefunden",
+			invalid: "Ungültiger Sensorwert",
 			stoppedTitle: "App gestoppt",
 			stoppedMessage: "CPU- und RAM-Werte sind nicht verfügbar, solange sie nicht läuft.",
 			disabled: "Sensor in Home Assistant deaktiviert",
@@ -2252,6 +2255,7 @@ class HaServerHealthCard extends HTMLElement {
 		if (currentSide && freshSide) currentSide.replaceChildren(...freshSide.childNodes);
 		this._bindMoreInfo(section);
 		this._bindNavigation(section);
+		this._bindDiagnosticTileKeyboard(section);
 		this._bindAutomationTooltip();
 		this._bindContainerDiagnostics();
 		this._bindBackupDetails(section);
@@ -2418,6 +2422,12 @@ class HaServerHealthCard extends HTMLElement {
 				</div>
 			</ha-card>
 		`;
+		if (this._closeDiagnosticPortal) {
+			window.removeEventListener("scroll", this._closeDiagnosticPortal, true);
+			window.removeEventListener("resize", this._closeDiagnosticPortal);
+		}
+		this._diagnosticEventsController?.abort();
+		this._containerDiagnosticsBound = false;
 		this._bindEvents();
 		this._captureSectionSignatures();
 	}
@@ -2555,6 +2565,55 @@ class HaServerHealthCard extends HTMLElement {
 		`, this._sectionSummary("home-assistant"));
 	}
 
+	_metricMissingReason(entityId, valid, keys = [], platform = "") {
+		if (valid) return null;
+		const entries = this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass?.entities || {});
+		const entry = entries.find((item) => item.entity_id === entityId);
+		if (entry?.disabled_by != null || entry?.hidden) return "disabled";
+		if (!entityId) {
+			const matches = entries.filter((item) => keys.includes(item.translation_key) && (!platform || item.platform === platform));
+			return matches.length && matches.every((item) => item.disabled_by != null || item.hidden) ? "disabled" : "missing";
+		}
+		const state = this._state(entityId);
+		if (!state) return "missing";
+		if (state.state === "unavailable") return "unavailable";
+		if (state.state === "unknown") return "unknown";
+		return "invalid";
+	}
+
+	_diagnosticTile(html, label, reason) {
+		if (!reason) return html;
+		const message = `${label}: ${this._t(`diagnostic.${reason}`)}`;
+		const diagnostic = `<span class="container-diagnostic-wrap"><button type="button" class="container-diagnostic-toggle" data-container-diagnostic aria-expanded="false" aria-label="${this._escape(message)}"><ha-icon icon="mdi:information-outline"></ha-icon></button><span class="container-diagnostic-popup" role="tooltip"><b>${this._escape(this._t("diagnostic.title"))}</b><span>${this._escape(message)}</span></span></span>`;
+		const markup = html.replace(/^<button\b/, '<div role="button" tabindex="0"').replace(/<\/button>$/, '</div>');
+		const valueSelector = /<strong data-role="(?:metric-value|info-value)"[^>]*>[^<]*<\/strong>/;
+		const storageSelector = /<span class="storage-percent">[^<]*<\/span>/;
+		const inline = markup.replace(valueSelector, (value) => `<span class="diagnostic-value-line">${value}${diagnostic}</span>`);
+		const result = inline === markup
+			? markup.replace(storageSelector, (value) => `<span class="diagnostic-value-line storage-diagnostic-value">${value}${diagnostic}</span>`)
+			: inline;
+		return `<div class="metric-diagnostic-tile is-unavailable">${result}</div>`;
+	}
+	_diagnosticGraph(icon, label, entityId, options = {}, reason = null) {
+		const value = options.recorderMetric ? this._latestRecorderMean(entityId) : this._numericState(entityId);
+		const missing = Number.isFinite(value) ? null : (reason || this._metricMissingReason(entityId, false, options.diagnosticKeys || [], options.diagnosticPlatform || ""));
+		return this._diagnosticTile(this._miniGraphTile(icon, label, entityId, options), label, missing);
+	}
+
+	_diagnosticInfo(icon, label, value, entityId, path, tooltip, valid, keys = [], platform = "") {
+		return this._diagnosticTile(this._optionalIntegrationTile(icon, label, value, entityId, path, tooltip), label,
+			this._metricMissingReason(entityId, valid, keys, platform));
+	}
+
+	_systemDeviceId(id, name) {
+		if (!this._hasSupervisor()) return null;
+		const devices = this._deviceRegistry.length ? this._deviceRegistry : Object.values(this._hass?.devices || {});
+		const matches = devices.map((device) => ({ device, score: this._systemMatchScore(device, id, name) }))
+			.filter((match) => match.score > 0).sort((a, b) => b.score - a.score);
+		if (!matches.length || matches[1]?.score === matches[0].score) return null;
+		return matches[0].device.id || null;
+	}
+
 	_renderSystem() {
 		const hostMetrics = [
 			["cpu", "mdi:cpu-64-bit", this._t("labels.cpu"), "blue"],
@@ -2563,48 +2622,50 @@ class HaServerHealthCard extends HTMLElement {
 		];
 		const core = this._containerRecorderMetrics.core;
 		const supervisor = this._containerRecorderMetrics.supervisor;
+		const coreDeviceId = this._systemDeviceId("core", "Home Assistant Core");
+		const supervisorDeviceId = this._systemDeviceId("supervisor", "Supervisor");
 		const coreMetrics = [
 			[this._entities.coreCpu || core?.cpuEntity, "mdi:cpu-64-bit", this._t("labels.cpu"), "blue", Boolean(this._entities.coreCpu)],
 			[this._entities.coreMemory || core?.ramEntity, "mdi:memory", this._t("labels.memory"), "purple", Boolean(this._entities.coreMemory)],
-		].filter(([entityId]) => entityId && this._state(entityId));
+		].filter(([entityId]) => this._hasSupervisor() || (entityId && this._state(entityId)));
 		const hostGroup = `
 			<div class="system-metric-group">
 				<div class="instance-group-title">${this._escape(this._t("labels.host"))}</div>
-				<div class="resource-grid">${hostMetrics.map(([key, icon, label, tone]) => this._miniGraphTile(
-					icon, label, this._entities[key], { unit: "%", tone, decimals: 0, healthMetric: key, missingNavigate: "/config/integrations/integration/systemmonitor", missingTooltip: this._t("labels.systemMonitorUnavailable") },
+				<div class="resource-grid">${hostMetrics.map(([key, icon, label, tone]) => this._diagnosticGraph(
+					icon, label, this._entities[key], { unit: "%", tone, decimals: 0, healthMetric: key, missingNavigate: "/config/integrations/integration/systemmonitor", diagnosticKeys: { cpu: ["processor_use"], memory: ["memory_use_percent"], disk: ["disk_use_percent", "disk_use", "disk_free"] }[key], diagnosticPlatform: "systemmonitor" },
 				)).join("")}</div>
 				<div class="system-info-grid">
-					${this._optionalIntegrationTile("mdi:ip-network", `${this._t("labels.ipv4")}${this._networkInterface() ? ` (${this._escape(this._networkInterface())})` : ""}`, this._formatEntity(this._entities.ipv4, { raw: true }), this._entities.ipv4, "/config/integrations/integration/systemmonitor", this._t("labels.systemMonitorUnavailable"))}
-					${this._optionalIntegrationTile("mdi:clock-outline", this._t("labels.uptime"), this._formatUptime(this._entities.uptime), this._entities.uptime, "/config/integrations/integration/systemmonitor", this._t("labels.systemMonitorUnavailable"))}
+					${this._diagnosticInfo("mdi:ip-network", `${this._t("labels.ipv4")}${this._networkInterface() ? ` (${this._escape(this._networkInterface())})` : ""}`, this._formatEntity(this._entities.ipv4, { raw: true }), this._entities.ipv4, "/config/integrations/integration/systemmonitor", "", this._stateValue(this._entities.ipv4) != null, ["ipv4_address"], "systemmonitor")}
+					${this._diagnosticInfo("mdi:clock-outline", this._t("labels.uptime"), this._formatUptime(this._entities.uptime), this._entities.uptime, "/config/integrations/integration/systemmonitor", "", this._stateValue(this._entities.uptime) != null, ["last_boot", "uptime"], "systemmonitor")}
 				</div>
 			</div>`;
 		const coreUptimeEntity = this._coreUptimeEntity();
-		const coreGroup = coreMetrics.length || coreUptimeEntity || (this._hasSupervisor() && core) ? `
+		const coreGroup = this._hasSupervisor() || coreMetrics.length || (coreUptimeEntity && this._state(coreUptimeEntity)) ? `
 			<div class="system-metric-group">
 				<div class="instance-group-title">${this._escape(this._t("labels.homeAssistantCore"))}</div>
 				<div class="resource-grid core-resource-grid">
-					${coreMetrics.map(([entityId, icon, label, tone, manual]) => this._miniGraphTile(
-						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: !manual, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" },
+					${coreMetrics.map(([entityId, icon, label, tone, manual]) => this._diagnosticGraph(
+						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: !manual, deviceId: coreDeviceId, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" }, !manual ? core?.diagnostics?.[label === this._t("labels.cpu") ? "cpu" : "ram"] : null,
 					)).join("")}
-					${coreUptimeEntity ? this._optionalIntegrationTile(
+					${coreUptimeEntity ? this._diagnosticInfo(
 						"mdi:clock-outline",
 						this._t("labels.uptime"),
 						this._formatUptime(coreUptimeEntity),
 						coreUptimeEntity,
 						"/config/integrations/integration/uptime",
-						this._t("labels.uptimeIntegrationUnavailable"),
+						"", this._stateValue(coreUptimeEntity) != null, [], "uptime",
 					) : ""}
 				</div>
 			</div>` : "";
-		const supervisorGroup = supervisor ? `
+		const supervisorGroup = this._hasSupervisor() && supervisor ? `
 			<div class="system-metric-group">
 				<div class="instance-group-title">${this._escape(this._t("labels.supervisor"))}</div>
 				<div class="resource-grid core-resource-grid supervisor-resource-grid">
 					${[
 						[supervisor.cpuEntity, "mdi:cpu-64-bit", this._t("labels.cpu"), "blue"],
 						[supervisor.ramEntity, "mdi:memory", this._t("labels.memory"), "purple"],
-					].map(([entityId, icon, label, tone]) => this._miniGraphTile(
-						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: true, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" },
+					].map(([entityId, icon, label, tone]) => this._diagnosticGraph(
+						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: true, deviceId: supervisorDeviceId, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" }, supervisor?.diagnostics?.[label === this._t("labels.cpu") ? "cpu" : "ram"],
 					)).join("")}
 				</div>
 			</div>` : "";
@@ -2618,7 +2679,7 @@ class HaServerHealthCard extends HTMLElement {
 		const available = this._isValidEntityId(entityId) && this._state(entityId);
 		const interaction = available
 			? ` data-more-info="${this._escape(entityId)}"`
-			: ` data-navigate="${this._escape(path)}" title="${this._escape(tooltip)}" aria-label="${this._escape(`${label}: ${this._t("common.notAvailable")}. ${tooltip}`)}"`;
+			: ` data-navigate="${this._escape(path)}"${tooltip ? ` title="${this._escape(tooltip)}"` : ""} aria-label="${this._escape(`${label}: ${this._t("common.notAvailable")}${tooltip ? `. ${tooltip}` : ""}`)}"`;
 		return `<button type="button" class="version-tile system-info-tile optional-integration-tile ${available ? "" : "is-missing"}" data-info-entity="${this._escape(entityId || "")}"${interaction}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong data-role="info-value">${this._escape(available ? String(value) : this._t("common.notAvailable"))}</strong></span></button>`;
 	}
 
@@ -2779,10 +2840,11 @@ class HaServerHealthCard extends HTMLElement {
 		}
 		const { path, area } = buildGraphPath(history, start, end);
 		const missing = !entityId || !state;
-		const interaction = !missing
+		const devicePath = options.deviceId ? `/config/devices/device/${encodeURIComponent(options.deviceId)}` : null;
+		const interaction = devicePath ? ` data-navigate="${this._escape(devicePath)}"` : !missing
 			? ` data-more-info="${this._escape(entityId)}"`
 			: options.missingNavigate
-				? ` data-navigate="${this._escape(options.missingNavigate)}" title="${this._escape(options.missingTooltip || "")}" aria-label="${this._escape(`${label}: ${this._t("common.notAvailable")}. ${options.missingTooltip || ""}`)}"`
+				? ` data-navigate="${this._escape(options.missingNavigate)}"${options.missingTooltip ? ` title="${this._escape(options.missingTooltip)}"` : ""} aria-label="${this._escape(`${label}: ${this._t("common.notAvailable")}. ${options.missingTooltip || ""}`)}"`
 				: "";
 		return `<button type="button" class="mini-graph ${safeToken(options.tone, ["blue", "purple", "dusty-pink", "orange", "green"], "blue")} ${safeToken(healthLevel, ["", "warning", "critical"])} ${missing && options.missingNavigate ? "is-missing" : ""}" data-metric-entity="${this._escape(entityId || "")}" data-metric-options="${this._escape(JSON.stringify(options))}"${interaction}>${path ? `<svg viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true"><path class="mini-area" d="${this._escape(area)}"></path><path class="mini-line" d="${this._escape(path)}"></path></svg>` : `<svg viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true"><path class="mini-area" d=""></path><path class="mini-line" d=""></path></svg>`}<ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong data-role="metric-value">${shown}${Number.isFinite(raw) && unit ? ` ${this._escape(unit)}` : ""}</strong>${variation ? `<small class="metric-variation"${variationTooltip ? ` title="${this._escape(variationTooltip)}"` : ""}>${this._escape(variation)}</small>` : ""}</span></button>`;
 	}
@@ -2930,12 +2992,28 @@ class HaServerHealthCard extends HTMLElement {
 			const tone = this._healthLevelFor("disk", percent) || "healthy";
 			const entityId = disk.disk_use || disk.disk_use_percent || disk.disk_free;
 			const detail = this._formatStorageDetail(usage);
-			return `<button type="button" class="storage-volume ${tone}" data-more-info="${this._escape(entityId)}"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk"></ha-icon><strong>${this._escape(mount)}</strong><span class="storage-detail">${this._escape(detail)}</span><span class="storage-percent">${Number.isFinite(usage.percent) ? `${Math.round(percent)}%` : this._t("common.notAvailable")}</span></div><div class="storage-meter"><i style="width:${percent}%"></i></div></button>`;
+			const available = Number.isFinite(usage.percent);
+			const interaction = available && this._isValidEntityId(entityId)
+				? ` data-more-info="${this._escape(entityId)}"`
+				: ` data-navigate="/config/integrations/integration/systemmonitor"`;
+			const row = `<button type="button" class="storage-volume ${tone}"${interaction}><div class="storage-volume-head"><ha-icon icon="mdi:harddisk"></ha-icon><strong>${this._escape(mount)}</strong><span class="storage-detail">${this._escape(detail)}</span><span class="storage-percent">${Number.isFinite(usage.percent) ? `${Math.round(percent)}%` : this._t("common.notAvailable")}</span></div><div class="storage-meter"><i style="width:${percent}%"></i></div></button>`;
+			return this._diagnosticTile(row, mount, this._metricMissingReason(disk.disk_use_percent || disk.disk_use || disk.disk_free, Number.isFinite(usage.percent)));
 		}).join("");
-		if (!rows) return "";
+		const missingDisks = !rows && this._hass?.config?.components?.includes("systemmonitor")
+			? this._diagnosticTile(`<button type="button" class="storage-volume" data-navigate="/config/integrations/integration/systemmonitor"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk"></ha-icon><strong>${this._escape(this._t("labels.disk"))}</strong><span></span><span class="storage-percent">${this._t("common.notAvailable")}</span></div></button>`, this._t("labels.disk"), this._metricMissingReason(null, false, ["disk_use_percent", "disk_use", "disk_free"], "systemmonitor")) : "";
+		if (!rows && !missingDisks && !lifetime && !(this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass?.entities || {})).some((entry) => entry.platform === "hassio" && entry.translation_key === "disk_life_time")) return "";
 		const lifetimeTone = lifetime ? this._healthLevelFor("diskLifetime", lifetime.value) || "healthy" : "";
-		const lifetimeRow = lifetime ? `<button type="button" class="storage-volume storage-lifetime ${lifetimeTone}" data-more-info="${this._escape(lifetime.entityId)}" title="${this._escape(this._t("labels.diskLifetimeDescription"))}"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk-plus"></ha-icon><strong>${this._escape(this._t("labels.diskLifetime"))}</strong><span class="storage-detail">${this._escape(this._t("labels.diskLifetimeDescription"))}</span><span class="storage-percent">${this._escape(new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(lifetime.value))}%</span></div><div class="storage-meter"><i style="width:${lifetime.value}%"></i></div></button>` : "";
-		return this._renderSection("storage", "mdi:harddisk", this._t("sections.storage"), `<div class="storage-list subsection-panel">${rows}${lifetimeRow}</div>`, this._sectionSummary("storage"));
+		const lifetimeRow = lifetime ? `<button type="button" class="storage-volume storage-lifetime ${lifetimeTone}" data-more-info="${this._escape(lifetime.entityId)}" title="${this._escape(this._t("labels.diskLifetimeDescription"))}"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk-plus"></ha-icon><strong>${this._escape(this._t("labels.diskLifetime"))}</strong><span class="storage-detail">${this._escape(this._t("labels.diskLifetimeDescription"))}</span><span class="storage-percent">${this._escape(new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(lifetime.value))}%</span></div><div class="storage-meter"><i style="width:${lifetime.value}%"></i></div></button>` : (() => {
+			const entries = this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass?.entities || {});
+			const candidates = entries.filter((entry) => entry.platform === "hassio" && entry.translation_key === "disk_life_time" && entry.entity_id?.startsWith("sensor."));
+			if (!candidates.length) return "";
+			const reason = candidates.length !== 1 ? "ambiguous" : this._metricMissingReason(candidates[0].entity_id, false);
+			const deviceId = candidates.length === 1 ? candidates[0].device_id : null;
+			const path = deviceId ? `/config/devices/device/${encodeURIComponent(deviceId)}` : "/config/integrations/integration/hassio";
+			const row = `<button type="button" class="storage-volume storage-lifetime" data-navigate="${this._escape(path)}"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk-plus"></ha-icon><strong>${this._escape(this._t("labels.diskLifetime"))}</strong><span class="storage-detail"></span><span class="storage-percent">${this._t("common.notAvailable")}</span></div></button>`;
+			return this._diagnosticTile(row, this._t("labels.diskLifetime"), reason);
+		})();
+		return this._renderSection("storage", "mdi:harddisk", this._t("sections.storage"), `<div class="storage-list subsection-panel">${rows}${missingDisks}${lifetimeRow}</div>`, this._sectionSummary("storage"));
 	}
 
 	_renderNetwork() {
@@ -3227,24 +3305,74 @@ class HaServerHealthCard extends HTMLElement {
 		window.location.assign(path);
 	}
 
+	_positionDiagnostic(button) {
+		const source = button?.nextElementSibling;
+		if (!source?.classList.contains("container-diagnostic-popup")) return;
+		const metricTile = button.closest(".metric-diagnostic-tile");
+		const popup = metricTile ? this._diagnosticPortal : source;
+		if (!popup) return;
+		if (metricTile) {
+			popup.innerHTML = source.innerHTML;
+			popup.hidden = false;
+		}
+		const anchor = button.getBoundingClientRect();
+		const width = Math.min(popup.offsetWidth || 290, window.innerWidth - 16);
+		const height = popup.offsetHeight || 70;
+		const x = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8));
+		const y = anchor.top - height - 6 >= 8 ? anchor.top - height - 6 : Math.min(anchor.bottom + 6, window.innerHeight - height - 8);
+		popup.style.setProperty("--diagnostic-x", `${x}px`);
+		popup.style.setProperty("--diagnostic-y", `${Math.max(8, y)}px`);
+	}
 	_bindContainerDiagnostics() {
 		if (this._containerDiagnosticsBound) return;
 		this._containerDiagnosticsBound = true;
+		const controller = new AbortController();
+		this._diagnosticEventsController = controller;
+		const portal = document.createElement("div");
+		portal.className = "container-diagnostic-popup diagnostic-portal";
+		portal.setAttribute("role", "tooltip");
+		portal.hidden = true;
+		this.shadowRoot.append(portal);
+		this._diagnosticPortal = portal;
+		const close = (except = null) => {
+			this.shadowRoot.querySelectorAll("[data-container-diagnostic]").forEach((item) => {
+				if (item !== except) item.setAttribute("aria-expanded", "false");
+			});
+			if (!except?.closest(".metric-diagnostic-tile")) portal.hidden = true;
+		};
+		const open = (button) => {
+			close(button);
+			button.setAttribute("aria-expanded", "true");
+			this._positionDiagnostic(button);
+		};
 		this.shadowRoot.addEventListener("click", (event) => {
 			const button = event.target.closest?.("[data-container-diagnostic]");
-			this.shadowRoot.querySelectorAll("[data-container-diagnostic]").forEach((item) => {
-				item.setAttribute("aria-expanded", String(item === button && item.getAttribute("aria-expanded") !== "true"));
-			});
-			if (button) event.stopPropagation();
-		});
+			if (!button) { close(); return; }
+			event.stopPropagation();
+			if (button.getAttribute("aria-expanded") === "true") close();
+			else open(button);
+		}, { signal: controller.signal });
+		this.shadowRoot.addEventListener("pointerover", (event) => {
+			if (event.pointerType !== "mouse") return;
+			const button = event.target.closest?.("[data-container-diagnostic]");
+			if (button && !button.contains(event.relatedTarget)) open(button);
+		}, { signal: controller.signal });
+		this.shadowRoot.addEventListener("pointerout", (event) => {
+			if (event.pointerType !== "mouse") return;
+			const button = event.target.closest?.("[data-container-diagnostic]");
+			if (button && !button.contains(event.relatedTarget)) close();
+		}, { signal: controller.signal });
 		this.shadowRoot.addEventListener("keydown", (event) => {
 			if (event.key !== "Escape") return;
 			this.shadowRoot.querySelectorAll('[data-container-diagnostic][aria-expanded="true"]').forEach((button) => {
 				button.setAttribute("aria-expanded", "false"); button.focus();
 			});
-		});
+			portal.hidden = true;
+		}, { signal: controller.signal });
+		this._closeDiagnosticPortal = () => close();
+		window.addEventListener("scroll", this._closeDiagnosticPortal, true);
+		window.addEventListener("resize", this._closeDiagnosticPortal);
 	}
-
 	_bindAutomationTooltip() {
 		if (this._automationTooltipBound) return;
 		this._automationTooltipBound = true;
@@ -3257,6 +3385,16 @@ class HaServerHealthCard extends HTMLElement {
 			this.shadowRoot.querySelectorAll('[data-automation-counter][aria-expanded="true"]').forEach((button) => {
 				button.setAttribute("aria-expanded", "false");
 				button.focus();
+			});
+		});
+	}
+
+	_bindDiagnosticTileKeyboard(root = this.shadowRoot) {
+		root.querySelectorAll('.metric-diagnostic-tile > [role="button"]').forEach((tile) => {
+			tile.addEventListener("keydown", (event) => {
+				if (event.target !== tile || !["Enter", " "].includes(event.key)) return;
+				event.preventDefault();
+				tile.click();
 			});
 		});
 	}
@@ -3340,6 +3478,7 @@ class HaServerHealthCard extends HTMLElement {
 		});
 		this._bindMoreInfo();
 		this._bindNavigation();
+		this._bindDiagnosticTileKeyboard();
 		this._bindAutomationTooltip();
 		this._bindContainerDiagnostics();
 		this._bindHealthDetails();
@@ -3514,14 +3653,13 @@ class HaServerHealthCard extends HTMLElement {
 		this._containersAppsRefreshTimer = null;
 	}
 
-	_escape(value) { return escapeHtml(value);
-	}
+	_escape(value) { return escapeHtml(value); }
 
 	_styles() {
 		return `
 			:host { overflow-anchor:none; --blue:#039be5; --purple:#7857d8; --green:#23a86b; --orange:#f59b23; --red:#e34d59; --ha-server-tile-background:#f5f5f5; --sh-font-title:20px; --sh-font-section:16px; --sh-font-body:14px; --sh-font-small:12px; --sh-weight-regular:400; --sh-weight-medium:500; display:block; font-family:var(--ha-card-header-font-family,inherit); }
 			:host(.dark-mode) { --ha-server-tile-background:#252525; }
-			ha-card { overflow:hidden; overflow-anchor:none; }
+			ha-card { overflow:hidden; overflow-anchor:none; } ha-card:has(.container-diagnostic-toggle[aria-expanded="true"]) { overflow:visible; }
 			.shell { padding:12px; }
 			.loading { padding:24px; text-align:center; }
 			.hero { padding:2px 2px 10px; } .hero.pill-only { display:none; } .hero.pill-only + .health-status { margin-top:0; }
@@ -3555,7 +3693,7 @@ class HaServerHealthCard extends HTMLElement {
 			.mini-graph svg { position:absolute; z-index:0; left:0; right:0; bottom:0; width:100%; height:27px; pointer-events:none; }
 			.mini-area { opacity:.10; stroke:none; fill:var(--mini-color,var(--blue)); } .mini-line { fill:none; opacity:.72; stroke:var(--mini-color,var(--blue)); stroke-width:1; vector-effect:non-scaling-stroke; }
 			.mini-graph > ha-icon { position:relative; z-index:1; grid-column:1; grid-row:1 / 3; align-self:start; width:20px; --mdc-icon-size:18px; color:var(--mini-color,var(--blue)); }
-			.mini-graph > span { position:relative; z-index:1; display:contents; }
+			.mini-graph > span:not(.diagnostic-value-line) { position:relative; z-index:1; display:contents; }
 			.mini-graph small { grid-column:2; grid-row:1; align-self:start; overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); line-height:1.1; text-overflow:ellipsis; white-space:nowrap; }
 			.mini-graph strong { grid-column:2; grid-row:2; align-self:start; margin-top:0; overflow:hidden; color:var(--primary-text-color); font-family:inherit; font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); line-height:1.2; text-overflow:ellipsis; white-space:nowrap; }
 			.metric-variation { position:relative; z-index:1; grid-column:2; display:block; margin-top:1px; overflow:hidden; color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:400; line-height:1.1; text-overflow:ellipsis; white-space:nowrap; cursor:help; } .mini-graph:has(.metric-variation) { min-height:68px; grid-template-rows:11px 17px 11px; } .mini-graph:has(.metric-variation) .metric-variation { grid-row:3; } .version-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
@@ -3594,15 +3732,32 @@ class HaServerHealthCard extends HTMLElement {
 			.storage-volume.critical .storage-meter i { background:var(--red); } .storage-volume.critical .storage-percent { color:var(--red); }
 			.empty { display:flex; justify-content:center; align-items:center; gap:6px; padding:12px; color:var(--green); font-size:11px; }
 			.containers-apps { display:grid; gap:9px; } .containers-group { overflow:hidden; border:1px solid var(--divider-color); border-radius:10px; background:var(--ha-server-tile-background); } .containers-group-head { display:grid; grid-template-columns:minmax(0,1fr) auto 18px; align-items:center; gap:7px; width:100%; padding:8px 10px; border:0; border-bottom:1px solid var(--divider-color); color:var(--primary-text-color); background:transparent; font:inherit; text-align:left; cursor:pointer; } .containers-group.collapsed .containers-group-head { border-bottom:0; } .containers-group-head strong { color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); text-transform:uppercase; letter-spacing:.04em; } .containers-group-head span,.containers-summary { color:var(--primary-text-color); font-size:10px; font-weight:600; white-space:nowrap; } .containers-group-head ha-icon { color:var(--secondary-text-color); --mdc-icon-size:17px; } .container-list { display:grid; } .containers-group.collapsed .container-list { display:none; } .container-row { display:grid; grid-template-columns:34px minmax(0,1fr) auto; grid-template-areas:"icon main status" "icon stats stats"; align-items:center; gap:4px 9px; min-width:0; padding:8px 10px; border-bottom:1px solid var(--divider-color); } .containers-group[data-container-group="apps"] .container-row.is-clickable { cursor:pointer; } .containers-group[data-container-group="apps"] .container-row.is-clickable:hover,.containers-group[data-container-group="apps"] .container-row.is-clickable:focus-visible { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .containers-group[data-container-group="apps"] .container-row.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:-1px; } .container-row:last-child { border-bottom:0; } .container-icon { grid-area:icon; display:grid; place-items:center; width:30px; height:30px; overflow:hidden; border-radius:50%; color:var(--container-icon-color,var(--secondary-text-color)); background:color-mix(in srgb,var(--container-icon-color,var(--secondary-text-color)) 12%,transparent); } .container-icon ha-icon { --mdc-icon-size:17px; color:inherit; } .container-icon img { width:20px; height:20px; object-fit:contain; } .containers-group[data-container-group="apps"] .container-icon { background:transparent; border-radius:0; } .containers-group[data-container-group="apps"] .container-icon img { width:25px; height:25px; } .container-main { grid-area:main; min-width:0; } .container-name-line { display:flex; align-items:center; gap:6px; min-width:0; } .container-name-line > strong { min-width:0; flex:0 1 auto; } .container-main strong,.container-main small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .container-main strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); } .container-main small { margin-top:2px; color:var(--secondary-text-color); font-size:10px; } .container-update-badge { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; color:var(--orange); background:transparent; font-size:10px; font-weight:600; white-space:nowrap; } .container-update-badge ha-icon { --mdc-icon-size:16px; color:inherit; transform:translateY(-1px); } .container-update-badge span { color:inherit; font-size:inherit; font-weight:inherit; } .container-status { grid-area:status; display:inline-flex; align-items:center; gap:4px; justify-self:end; margin:0; padding:2px 6px; border-radius:999px; color:var(--green); background:color-mix(in srgb,var(--green) 13%,transparent); font-size:10px; font-weight:500; white-space:nowrap; } .container-status ha-icon { flex:0 0 auto; --mdc-icon-size:12px; } .container-row.stopped .container-status { color:var(--secondary-text-color); background:color-mix(in srgb,var(--secondary-text-color) 10%,transparent); } .container-stats { grid-area:stats; min-width:0; } .container-stats strong { display:inline-block; vertical-align:middle; overflow:hidden; color:var(--primary-text-color); font-size:10px; font-weight:600; line-height:1.25; text-overflow:ellipsis; white-space:nowrap; } .container-row.warning .container-stats strong { color:var(--orange); } .container-row.critical .container-stats strong { color:var(--red); }
+			[data-section-id="system"] .mini-graph.is-missing, [data-section-id="system"] .optional-integration-tile.is-missing { cursor:pointer; }
+			.metric-diagnostic-tile.is-unavailable > .mini-graph,.metric-diagnostic-tile.is-unavailable > .version-tile { border-color:var(--divider-color); }
+			.metric-diagnostic-tile.is-unavailable > .mini-graph > ha-icon,.metric-diagnostic-tile.is-unavailable > .mini-graph strong,.metric-diagnostic-tile.is-unavailable > .version-tile > ha-icon,.metric-diagnostic-tile.is-unavailable > .version-tile strong { color:var(--secondary-text-color); }
+			.metric-diagnostic-tile { position:relative; min-width:0; }
+			.diagnostic-value-line { display:inline-flex; align-items:center; gap:3px; min-width:0; max-width:100%; white-space:nowrap; }
+			.diagnostic-value-line > strong { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+			.diagnostic-value-line > .container-diagnostic-wrap { flex:0 0 auto; margin:0; transform: translateY(-2px); }
+			.diagnostic-value-line .container-diagnostic-toggle { width:16px; height:16px; }
+			.diagnostic-value-line .container-diagnostic-toggle ha-icon { --mdc-icon-size:13px; }
+			.mini-graph .diagnostic-value-line { grid-column:2; grid-row:2; position:relative; z-index:2; align-self:start; }
+			.version-tile .diagnostic-value-line { display:inline-flex; }
+			.storage-diagnostic-value { justify-self:end; }
+			.storage-diagnostic-value .storage-percent { min-width:0; }
+			.metric-diagnostic-tile > .mini-graph,.metric-diagnostic-tile > .version-tile,.metric-diagnostic-tile > .storage-volume { width:100%; height:100%; box-sizing:border-box; }
+			.storage-list:has(.container-diagnostic-toggle) { overflow:visible; }
 			.container-diagnostic-wrap { position:relative; display:inline-flex; align-items:center; margin-left:4px; vertical-align:middle; transform: translateY(-2px);}
 			.container-diagnostic-toggle { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; background:transparent; color:var(--secondary-text-color); cursor:pointer; }
 			.container-diagnostic-toggle ha-icon { --mdc-icon-size:15px; }
 			.container-diagnostic-toggle:focus-visible { outline:1px solid var(--primary-color); border-radius:4px; }
 			.container-diagnostic-popup { display:none; position:absolute; z-index:20; left:0; bottom:calc(100% + 5px); width:max-content; max-width:min(290px,75vw); padding:9px; border:1px solid var(--divider-color); border-radius:7px; background:var(--card-background-color); color:var(--primary-text-color); box-shadow:0 3px 12px rgba(0,0,0,.25); font-size:11px; font-weight:400; line-height:1.5; white-space:normal; }
+			.metric-diagnostic-tile .container-diagnostic-popup { display:none !important; }
+			.diagnostic-portal { position:fixed; z-index:9999; left:var(--diagnostic-x,8px); top:var(--diagnostic-y,8px); bottom:auto; display:block; width:max-content; max-width:min(290px,calc(100vw - 16px)); box-sizing:border-box; pointer-events:none; }
+			.diagnostic-portal[hidden] { display:none; }
 			.container-diagnostic-popup b,.container-diagnostic-popup span,.container-diagnostic-popup small { display:block; white-space:normal; }
 			.container-diagnostic-popup small { margin-top:5px; color:var(--secondary-text-color); }
 			.container-diagnostic-toggle[aria-expanded="true"] + .container-diagnostic-popup { display:block; }
-			@media (hover:hover) and (pointer:fine) { .container-diagnostic-toggle:hover + .container-diagnostic-popup { display:block; } }
 			.containers-group:has(.container-diagnostic-toggle) { overflow:visible; }
 			.backup-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 			.backup-locations { margin-top:9px; padding:9px 10px 4px; border:1px solid var(--divider-color); border-radius:10px; background:var(--ha-server-tile-background); }
@@ -4421,8 +4576,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this._updateValues();
 	}
 
-	_escape(value) { return escapeHtml(value);
-	}
+	_escape(value) { return escapeHtml(value); }
 }
 
 /* ---------------------------------------------------------------------- */
