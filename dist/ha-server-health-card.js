@@ -3355,11 +3355,11 @@ class HaServerHealthCard extends HTMLElement {
 		this._containerDiagnosticsBound = true;
 		const controller = new AbortController();
 		this._diagnosticEventsController = controller;
-		const portal = document.createElement("div");
+		const portal = this.shadowRoot.querySelector(".diagnostic-portal") || document.createElement("div");
 		portal.className = "container-diagnostic-popup diagnostic-portal";
 		portal.setAttribute("role", "tooltip");
 		portal.hidden = true;
-		this.shadowRoot.append(portal);
+		if (!portal.isConnected) this.shadowRoot.append(portal);
 		this._diagnosticPortal = portal;
 		const close = (except = null) => {
 			this.shadowRoot.querySelectorAll("[data-container-diagnostic]").forEach((item) => {
@@ -3671,6 +3671,9 @@ class HaServerHealthCard extends HTMLElement {
 
 	connectedCallback() {
 		this._startContainersAppsRefresh();
+		if (this._diagnosticEventsController === null && this.shadowRoot.querySelector("ha-card")) {
+			this._bindContainerDiagnostics();
+		}
 	}
 
 	disconnectedCallback() {
@@ -3678,6 +3681,14 @@ class HaServerHealthCard extends HTMLElement {
 		this._unsubscribeCollapsed = null;
 		if (this._containersAppsRefreshTimer) clearInterval(this._containersAppsRefreshTimer);
 		this._containersAppsRefreshTimer = null;
+		if (this._closeDiagnosticPortal) {
+			window.removeEventListener("scroll", this._closeDiagnosticPortal, true);
+			window.removeEventListener("resize", this._closeDiagnosticPortal);
+			this._closeDiagnosticPortal = null;
+		}
+		this._diagnosticEventsController?.abort();
+		this._diagnosticEventsController = null;
+		this._containerDiagnosticsBound = false;
 	}
 
 	_escape(value) { return escapeHtml(value); }
