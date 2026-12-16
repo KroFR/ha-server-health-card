@@ -1439,6 +1439,7 @@ class HaServerHealthCard extends HTMLElement {
 			]);
 			const previousEntities = JSON.stringify(this._entities);
 			this._entityRegistry = Array.isArray(entityRegistry) ? entityRegistry : [];
+			this._uptimeIntegrationInstalled = Array.isArray(configEntries) && configEntries.some((entry) => entry?.domain === "uptime");
 			this._deviceRegistry = Array.isArray(devices) ? devices : [];
 			this._discoveryRegistry = null;
 			this._discoveryResult = null;
@@ -1491,7 +1492,7 @@ class HaServerHealthCard extends HTMLElement {
 			this._registryLoadedAt = Date.now();
 			this._registrySourceSignature = `${Object.keys(this._hass?.entities || {}).length}|${Object.keys(this._hass?.devices || {}).length}|${this._hass?.user?.id || ""}|${this._hass?.user?.is_admin === true}`;
 		}
-		this._refreshDynamicContent(["home-assistant", "storage", "updates"]);
+		this._refreshDynamicContent(["home-assistant", "system", "storage", "updates"]);
 	}
 
 	async _supervisorGet(endpoint) {
@@ -2497,7 +2498,10 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_coreUptimeEntity() {
-		return this._entities.coreUptime || this._discoverEntitiesFromRegistry().coreUptime || null;
+		const detected = this._entities.coreUptime || this._discoverEntitiesFromRegistry().coreUptime;
+		if (detected) return detected;
+		const candidates = (this._entityRegistry || []).filter((entry) => entry?.platform === "uptime" && entry?.entity_id?.startsWith("sensor."));
+		return candidates.length === 1 ? candidates[0].entity_id : null;
 	}
 
 	_coreUptimeTile() {
@@ -2639,15 +2643,16 @@ class HaServerHealthCard extends HTMLElement {
 					${this._diagnosticInfo("mdi:clock-outline", this._t("labels.uptime"), this._formatUptime(this._entities.uptime), this._entities.uptime, "/config/integrations/integration/systemmonitor", "", this._stateValue(this._entities.uptime) != null, ["last_boot", "uptime"], "systemmonitor")}
 				</div>
 			</div>`;
-		const coreUptimeEntity = this._coreUptimeEntity();
-		const coreGroup = this._hasSupervisor() || coreMetrics.length || (coreUptimeEntity && this._state(coreUptimeEntity)) ? `
+		const showCoreUptime = this._uptimeIntegrationInstalled === true;
+		const coreUptimeEntity = showCoreUptime ? this._coreUptimeEntity() : null;
+		const coreGroup = this._hasSupervisor() || coreMetrics.length || showCoreUptime ? `
 			<div class="system-metric-group">
 				<div class="instance-group-title">${this._escape(this._t("labels.homeAssistantCore"))}</div>
 				<div class="resource-grid core-resource-grid">
 					${coreMetrics.map(([entityId, icon, label, tone, manual]) => this._diagnosticGraph(
 						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: !manual, deviceId: coreDeviceId, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" }, !manual ? core?.diagnostics?.[label === this._t("labels.cpu") ? "cpu" : "ram"] : null,
 					)).join("")}
-					${coreUptimeEntity ? this._diagnosticInfo(
+					${showCoreUptime ? this._diagnosticInfo(
 						"mdi:clock-outline",
 						this._t("labels.uptime"),
 						this._formatUptime(coreUptimeEntity),
@@ -2676,7 +2681,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_optionalIntegrationTile(icon, label, value, entityId, path, tooltip) {
-		const available = this._isValidEntityId(entityId) && this._state(entityId);
+		const available = this._isValidEntityId(entityId) && this._state(entityId) && this._stateValue(entityId) != null;
 		const interaction = available
 			? ` data-more-info="${this._escape(entityId)}"`
 			: ` data-navigate="${this._escape(path)}"${tooltip ? ` title="${this._escape(tooltip)}"` : ""} aria-label="${this._escape(`${label}: ${this._t("common.notAvailable")}${tooltip ? `. ${tooltip}` : ""}`)}"`;
