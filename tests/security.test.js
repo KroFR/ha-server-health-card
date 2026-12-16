@@ -157,3 +157,54 @@ test('Navigation inputs use validation or segment encoding', () => {
 	assert.match(source, /encodeURIComponent\(appSlug\)/);
 	assert.match(source, /encodeURIComponent\(backupId\)/);
 });
+
+// URL validation regression tests.
+test('Image URLs reject script, data and other unsafe schemes', async () => {
+	const instance = card();
+	instance._hass.callWS = async () => { throw new Error('Unexpected signing request'); };
+	instance._refreshDynamicContent = () => {};
+	instance._hass.user = { is_admin: true };
+	const urls = ['javascript:alert(1)', 'data:image/svg+xml,<svg onload=alert(1)>', 'vbscript:msgbox(1)', 'https://evil.example/icon.png'];
+	const context = require('./fixtures/card.cjs').context;
+	context.window.location = { origin: 'https://ha.example' };
+	for (const url of urls) {
+		await instance._loadSignedPictureUrl(url);
+		assert.equal(instance._signedPictureUrls.get(url), null, `Unsafe image URL accepted: ${url}`);
+	}
+});
+test('Only approved external image origins are accepted', async () => {
+	const instance = card();
+	instance._refreshDynamicContent = () => {};
+	const context = require('./fixtures/card.cjs').context;
+	context.window.location = { origin: 'https://ha.example' };
+	const approved = 'https://raw.githubusercontent.com/Koenkk/zigbee2mqtt/master/images/logo.png';
+	const rejected = 'https://raw.githubusercontent.com/attacker/repo/main/logo.png';
+	await instance._loadSignedPictureUrl(approved);
+	await instance._loadSignedPictureUrl(rejected);
+	assert.equal(instance._signedPictureUrls.get(approved), approved);
+	assert.equal(instance._signedPictureUrls.get(rejected), null);
+});
+test('Navigation rejects external origins and unsafe protocols', () => {
+	const instance = card();
+	const context = require('./fixtures/card.cjs').context;
+	const navigations = [];
+	context.history = { pushState: (_state, _title, url) => navigations.push(url) };
+	context.window.dispatchEvent = () => {};
+	context.CustomEvent = class { constructor(type) { this.type = type; } };
+	for (const unsafe of ['//evil.example/path', 'https://evil.example/', 'javascript:alert(1)', 'data:text/html,<script>alert(1)</script>']) {
+		instance._navigate(unsafe);
+	}
+	assert.deepEqual(navigations, [], 'Unsafe navigation destinations must be rejected');
+	instance._navigate('/config/devices/dashboard');
+	assert.deepEqual(navigations, ['/config/devices/dashboard']);
+});
+test('HTML attributes escape quotes in image and navigation paths', () => {
+	const instance = card();
+	instance._availableUpdates = () => [];
+	const html = instance._renderContainerRow({ slug: 'x" onmouseover="alert(1)', name: 'Safe', state: 'started' }, true);
+	assert.doesNotMatch(html, /data-navigate="[^"]*" onmouseover=/);
+	assert.match(html, /%22/);
+	const update = instance._renderUpdateRow({ entity_id: 'update.safe', attributes: { icon: 'mdi:x" onerror="alert(1)', title: 'Safe' } });
+	assert.doesNotMatch(update, /icon="[^"]*" onerror=/);
+	assert.match(update, /&quot;/);
+});
