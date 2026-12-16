@@ -2200,11 +2200,25 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	_updateLiveMetrics() {
-		this.shadowRoot.querySelectorAll(".mini-graph[data-metric-entity]").forEach((element) => this._updateMiniGraphElement(element));
+		const timeBucket = Math.floor(Date.now() / 30000);
+		const historyVersion = this._metricHistory.loadedAt;
+		const recorderVersion = this._containerRecorderMetrics.loadedAt;
+		const language = this._language();
+		this.shadowRoot.querySelectorAll(".mini-graph[data-metric-entity]").forEach((element) => {
+			const entityId = element.dataset.metricEntity;
+			const state = this._state(entityId);
+			const signature = JSON.stringify([
+				entityId, element.dataset.metricOptions, state?.state, state?.last_updated,
+				state?.attributes?.unit_of_measurement, historyVersion, recorderVersion,
+				language, timeBucket,
+			]);
+			if (element._metricRenderSignature === signature) return;
+			this._updateMiniGraphElement(element);
+			element._metricRenderSignature = signature;
+		});
 		this._updateSystemInfoValues();
 		this._refreshSectionSummaries();
 	}
-
 	_stateSignature(entityId) {
 		const state = this._state(entityId);
 		if (!state) return null;
