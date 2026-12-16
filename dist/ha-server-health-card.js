@@ -2839,7 +2839,7 @@ class HaServerHealthCard extends HTMLElement {
 			}
 		}
 		const { path, area } = buildGraphPath(history, start, end);
-		const missing = !entityId || !state;
+		const missing = !entityId || !state || (options.missingWhenInvalid && !Number.isFinite(raw));
 		const devicePath = options.deviceId ? `/config/devices/device/${encodeURIComponent(options.deviceId)}` : null;
 		const interaction = devicePath ? ` data-navigate="${this._escape(devicePath)}"` : !missing
 			? ` data-more-info="${this._escape(entityId)}"`
@@ -2986,7 +2986,10 @@ class HaServerHealthCard extends HTMLElement {
 	_renderStorage() {
 		const disks = this._systemMonitorDisks();
 		const lifetime = this._diskLifetime();
-		const rows = Object.entries(disks).map(([mount, disk]) => {
+		const rows = Object.entries(disks).filter(([, disk]) => Object.values(disk).some((entityId) => {
+			const entry = (this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass?.entities || {})).find((item) => item.entity_id === entityId);
+			return entityId && entry?.disabled_by == null && !entry?.hidden;
+		})).map(([mount, disk]) => {
 			const usage = this._diskUsage(disk);
 			const percent = Number.isFinite(usage.percent) ? Math.max(0, Math.min(100, usage.percent)) : 0;
 			const tone = this._healthLevelFor("disk", percent) || "healthy";
@@ -2999,14 +3002,13 @@ class HaServerHealthCard extends HTMLElement {
 			const row = `<button type="button" class="storage-volume ${tone}"${interaction}><div class="storage-volume-head"><ha-icon icon="mdi:harddisk"></ha-icon><strong>${this._escape(mount)}</strong><span class="storage-detail">${this._escape(detail)}</span><span class="storage-percent">${Number.isFinite(usage.percent) ? `${Math.round(percent)}%` : this._t("common.notAvailable")}</span></div><div class="storage-meter"><i style="width:${percent}%"></i></div></button>`;
 			return this._diagnosticTile(row, mount, this._metricMissingReason(disk.disk_use_percent || disk.disk_use || disk.disk_free, Number.isFinite(usage.percent)));
 		}).join("");
-		const missingDisks = !rows && this._hass?.config?.components?.includes("systemmonitor")
-			? this._diagnosticTile(`<button type="button" class="storage-volume" data-navigate="/config/integrations/integration/systemmonitor"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk"></ha-icon><strong>${this._escape(this._t("labels.disk"))}</strong><span></span><span class="storage-percent">${this._t("common.notAvailable")}</span></div></button>`, this._t("labels.disk"), this._metricMissingReason(null, false, ["disk_use_percent", "disk_use", "disk_free"], "systemmonitor")) : "";
-		if (!rows && !missingDisks && !lifetime && !(this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass?.entities || {})).some((entry) => entry.platform === "hassio" && entry.translation_key === "disk_life_time")) return "";
+		const missingDisks = "";
+		if (!rows && !lifetime && !(this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass?.entities || {})).some((entry) => entry.platform === "hassio" && entry.translation_key === "disk_life_time" && entry.disabled_by == null && !entry.hidden)) return "";
 		const lifetimeTone = lifetime ? this._healthLevelFor("diskLifetime", lifetime.value) || "healthy" : "";
 		const lifetimeRow = lifetime ? `<button type="button" class="storage-volume storage-lifetime ${lifetimeTone}" data-more-info="${this._escape(lifetime.entityId)}" title="${this._escape(this._t("labels.diskLifetimeDescription"))}"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk-plus"></ha-icon><strong>${this._escape(this._t("labels.diskLifetime"))}</strong><span class="storage-detail">${this._escape(this._t("labels.diskLifetimeDescription"))}</span><span class="storage-percent">${this._escape(new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(lifetime.value))}%</span></div><div class="storage-meter"><i style="width:${lifetime.value}%"></i></div></button>` : (() => {
 			const entries = this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass?.entities || {});
 			const candidates = entries.filter((entry) => entry.platform === "hassio" && entry.translation_key === "disk_life_time" && entry.entity_id?.startsWith("sensor."));
-			if (!candidates.length) return "";
+			if (!candidates.length || candidates.every((entry) => entry.disabled_by != null || entry.hidden)) return "";
 			const reason = candidates.length !== 1 ? "ambiguous" : this._metricMissingReason(candidates[0].entity_id, false);
 			const deviceId = candidates.length === 1 ? candidates[0].device_id : null;
 			const path = deviceId ? `/config/devices/device/${encodeURIComponent(deviceId)}` : "/config/integrations/integration/hassio";
@@ -3023,20 +3025,21 @@ class HaServerHealthCard extends HTMLElement {
 			decimals: 1,
 			kilobytesPerSecond: true,
 			missingNavigate: "/config/integrations/integration/systemmonitor",
-			missingTooltip: this._t("labels.systemMonitorUnavailable"),
+			diagnosticPlatform: "systemmonitor",
+			missingWhenInvalid: true,
 		};
 		const rows = interfaces.length
 			? interfaces.map(([name, values]) => `
 				<div class="network-interface" data-network-interface="${this._escape(name)}">
 					<div class="traffic-grid">
-						${this._miniGraphTile("mdi:download", this._networkTileLabel(this._t("labels.download"), values.networkIn), values.networkIn, { ...systemMonitorOptions, tone: "green" })}
-						${this._miniGraphTile("mdi:upload", this._networkTileLabel(this._t("labels.upload"), values.networkOut), values.networkOut, { ...systemMonitorOptions, tone: "blue" })}
+						${this._diagnosticGraph("mdi:download", this._networkTileLabel(this._t("labels.download"), values.networkIn), values.networkIn, { ...systemMonitorOptions, tone: "green", diagnosticKeys: ["throughput_network_in", "network_throughput_in"] })}
+						${this._diagnosticGraph("mdi:upload", this._networkTileLabel(this._t("labels.upload"), values.networkOut), values.networkOut, { ...systemMonitorOptions, tone: "blue", diagnosticKeys: ["throughput_network_out", "network_throughput_out"] })}
 					</div>
 				</div>
 			`).join("")
 			: `<div class="traffic-grid">
-				${this._miniGraphTile("mdi:download", this._networkTileLabel(this._t("labels.download"), this._entities.networkIn), this._entities.networkIn, { ...systemMonitorOptions, kilobytesPerSecond: !this._config?.network_in_entity, tone: "green" })}
-				${this._miniGraphTile("mdi:upload", this._networkTileLabel(this._t("labels.upload"), this._entities.networkOut), this._entities.networkOut, { ...systemMonitorOptions, kilobytesPerSecond: !this._config?.network_out_entity, tone: "blue" })}
+				${this._diagnosticGraph("mdi:download", this._networkTileLabel(this._t("labels.download"), this._entities.networkIn), this._entities.networkIn, { ...systemMonitorOptions, kilobytesPerSecond: !this._config?.network_in_entity, tone: "green", diagnosticKeys: ["throughput_network_in", "network_throughput_in"] })}
+				${this._diagnosticGraph("mdi:upload", this._networkTileLabel(this._t("labels.upload"), this._entities.networkOut), this._entities.networkOut, { ...systemMonitorOptions, kilobytesPerSecond: !this._config?.network_out_entity, tone: "blue", diagnosticKeys: ["throughput_network_out", "network_throughput_out"] })}
 			</div>`;
 		return this._renderSection("network", "mdi:lan", this._t("sections.network"), `<div class="network-interfaces">${rows}</div>`, this._sectionSummary("network"));
 	}
@@ -3733,9 +3736,13 @@ class HaServerHealthCard extends HTMLElement {
 			.empty { display:flex; justify-content:center; align-items:center; gap:6px; padding:12px; color:var(--green); font-size:11px; }
 			.containers-apps { display:grid; gap:9px; } .containers-group { overflow:hidden; border:1px solid var(--divider-color); border-radius:10px; background:var(--ha-server-tile-background); } .containers-group-head { display:grid; grid-template-columns:minmax(0,1fr) auto 18px; align-items:center; gap:7px; width:100%; padding:8px 10px; border:0; border-bottom:1px solid var(--divider-color); color:var(--primary-text-color); background:transparent; font:inherit; text-align:left; cursor:pointer; } .containers-group.collapsed .containers-group-head { border-bottom:0; } .containers-group-head strong { color:var(--secondary-text-color); font-size:var(--sh-font-small); font-weight:var(--sh-weight-medium); text-transform:uppercase; letter-spacing:.04em; } .containers-group-head span,.containers-summary { color:var(--primary-text-color); font-size:10px; font-weight:600; white-space:nowrap; } .containers-group-head ha-icon { color:var(--secondary-text-color); --mdc-icon-size:17px; } .container-list { display:grid; } .containers-group.collapsed .container-list { display:none; } .container-row { display:grid; grid-template-columns:34px minmax(0,1fr) auto; grid-template-areas:"icon main status" "icon stats stats"; align-items:center; gap:4px 9px; min-width:0; padding:8px 10px; border-bottom:1px solid var(--divider-color); } .containers-group[data-container-group="apps"] .container-row.is-clickable { cursor:pointer; } .containers-group[data-container-group="apps"] .container-row.is-clickable:hover,.containers-group[data-container-group="apps"] .container-row.is-clickable:focus-visible { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .containers-group[data-container-group="apps"] .container-row.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:-1px; } .container-row:last-child { border-bottom:0; } .container-icon { grid-area:icon; display:grid; place-items:center; width:30px; height:30px; overflow:hidden; border-radius:50%; color:var(--container-icon-color,var(--secondary-text-color)); background:color-mix(in srgb,var(--container-icon-color,var(--secondary-text-color)) 12%,transparent); } .container-icon ha-icon { --mdc-icon-size:17px; color:inherit; } .container-icon img { width:20px; height:20px; object-fit:contain; } .containers-group[data-container-group="apps"] .container-icon { background:transparent; border-radius:0; } .containers-group[data-container-group="apps"] .container-icon img { width:25px; height:25px; } .container-main { grid-area:main; min-width:0; } .container-name-line { display:flex; align-items:center; gap:6px; min-width:0; } .container-name-line > strong { min-width:0; flex:0 1 auto; } .container-main strong,.container-main small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .container-main strong { color:var(--primary-text-color); font-size:var(--sh-font-body); font-weight:var(--sh-weight-medium); } .container-main small { margin-top:2px; color:var(--secondary-text-color); font-size:10px; } .container-update-badge { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; color:var(--orange); background:transparent; font-size:10px; font-weight:600; white-space:nowrap; } .container-update-badge ha-icon { --mdc-icon-size:16px; color:inherit; transform:translateY(-1px); } .container-update-badge span { color:inherit; font-size:inherit; font-weight:inherit; } .container-status { grid-area:status; display:inline-flex; align-items:center; gap:4px; justify-self:end; margin:0; padding:2px 6px; border-radius:999px; color:var(--green); background:color-mix(in srgb,var(--green) 13%,transparent); font-size:10px; font-weight:500; white-space:nowrap; } .container-status ha-icon { flex:0 0 auto; --mdc-icon-size:12px; } .container-row.stopped .container-status { color:var(--secondary-text-color); background:color-mix(in srgb,var(--secondary-text-color) 10%,transparent); } .container-stats { grid-area:stats; min-width:0; } .container-stats strong { display:inline-block; vertical-align:middle; overflow:hidden; color:var(--primary-text-color); font-size:10px; font-weight:600; line-height:1.25; text-overflow:ellipsis; white-space:nowrap; } .container-row.warning .container-stats strong { color:var(--orange); } .container-row.critical .container-stats strong { color:var(--red); }
 			[data-section-id="system"] .mini-graph.is-missing, [data-section-id="system"] .optional-integration-tile.is-missing { cursor:pointer; }
+			[data-section-id="network"] .mini-graph.is-missing { cursor:pointer; }
 			.metric-diagnostic-tile.is-unavailable > .mini-graph,.metric-diagnostic-tile.is-unavailable > .version-tile { border-color:var(--divider-color); }
 			.metric-diagnostic-tile.is-unavailable > .mini-graph > ha-icon,.metric-diagnostic-tile.is-unavailable > .mini-graph strong,.metric-diagnostic-tile.is-unavailable > .version-tile > ha-icon,.metric-diagnostic-tile.is-unavailable > .version-tile strong { color:var(--secondary-text-color); }
 			.metric-diagnostic-tile { position:relative; min-width:0; }
+			.metric-diagnostic-tile.is-unavailable > .storage-volume strong,
+			.metric-diagnostic-tile.is-unavailable > .storage-volume .storage-percent,
+			.metric-diagnostic-tile.is-unavailable > .storage-volume .storage-volume-head > ha-icon { color:var(--secondary-text-color); }
 			.diagnostic-value-line { display:inline-flex; align-items:center; gap:3px; min-width:0; max-width:100%; white-space:nowrap; }
 			.diagnostic-value-line > strong { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 			.diagnostic-value-line > .container-diagnostic-wrap { flex:0 0 auto; margin:0; transform: translateY(-2px); }
