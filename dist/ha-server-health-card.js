@@ -944,6 +944,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._supervisorAddons = [];
 		this._containerRecorderMetrics = { loadedAt: 0, series: {}, core: null, supervisor: null };
 		this._containersAppsLoadPromise = null;
+		this._containerRecorderLoadFailed = false;
 		this._containersAppsRefreshTimer = null;
 		this._containerGroupsCollapsed = new Set(["systems", "apps"]);
 		this._compiledUnavailablePatterns = { key: "", patterns: [] };
@@ -1708,6 +1709,7 @@ class HaServerHealthCard extends HTMLElement {
 			}
 
 			const loadedAt = Date.now();
+			this._containerRecorderLoadFailed = false;
 			this._containerRecorderMetrics = {
 				loadedAt,
 				series,
@@ -1717,6 +1719,8 @@ class HaServerHealthCard extends HTMLElement {
 			this._containersApps = { loading: false, loadedAt, systems, apps };
 			this._refreshDynamicContent(["containers-apps", "system"]);
 		})().catch((error) => {
+			this._containerRecorderLoadFailed = true;
+			this._refreshDynamicContent(["system"]);
 			console.debug("[ha-server-health-card][containers-apps] Unable to load Recorder metrics", error);
 		}).finally(() => {
 			this._containersAppsLoadPromise = null;
@@ -2600,7 +2604,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 	_diagnosticGraph(icon, label, entityId, options = {}, reason = null) {
 		const value = options.recorderMetric ? this._latestRecorderMean(entityId) : this._numericState(entityId);
-		const missing = Number.isFinite(value) ? null : (reason || this._metricMissingReason(entityId, false, options.diagnosticKeys || [], options.diagnosticPlatform || ""));
+		const missing = Number.isFinite(value) || options.loadingMetric ? null : (reason || this._metricMissingReason(entityId, false, options.diagnosticKeys || [], options.diagnosticPlatform || ""));
 		return this._diagnosticTile(this._miniGraphTile(icon, label, entityId, options), label, missing);
 	}
 
@@ -2624,6 +2628,7 @@ class HaServerHealthCard extends HTMLElement {
 			["memory", "mdi:memory", this._t("labels.memory"), "purple"],
 			["disk", "mdi:harddisk", this._t("labels.disk"), "dusty-pink"],
 		];
+		const recorderLoading = !this._containerRecorderMetrics.loadedAt && !this._containerRecorderLoadFailed;
 		const core = this._containerRecorderMetrics.core;
 		const supervisor = this._containerRecorderMetrics.supervisor;
 		const coreDeviceId = this._systemDeviceId("core", "Home Assistant Core");
@@ -2650,7 +2655,7 @@ class HaServerHealthCard extends HTMLElement {
 				<div class="instance-group-title">${this._escape(this._t("labels.homeAssistantCore"))}</div>
 				<div class="resource-grid core-resource-grid">
 					${coreMetrics.map(([entityId, icon, label, tone, manual]) => this._diagnosticGraph(
-						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: !manual, deviceId: coreDeviceId, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" }, !manual ? core?.diagnostics?.[label === this._t("labels.cpu") ? "cpu" : "ram"] : null,
+						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: !manual, loadingMetric: !manual && recorderLoading, deviceId: coreDeviceId, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" }, !manual ? core?.diagnostics?.[label === this._t("labels.cpu") ? "cpu" : "ram"] : null,
 					)).join("")}
 					${showCoreUptime ? this._diagnosticInfo(
 						"mdi:clock-outline",
@@ -2670,7 +2675,7 @@ class HaServerHealthCard extends HTMLElement {
 						[supervisor.cpuEntity, "mdi:cpu-64-bit", this._t("labels.cpu"), "blue"],
 						[supervisor.ramEntity, "mdi:memory", this._t("labels.memory"), "purple"],
 					].map(([entityId, icon, label, tone]) => this._diagnosticGraph(
-						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: true, deviceId: supervisorDeviceId, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" }, supervisor?.diagnostics?.[label === this._t("labels.cpu") ? "cpu" : "ram"],
+						icon, label, entityId, { unit: "%", tone, decimals: 1, recorderMetric: true, loadingMetric: recorderLoading, deviceId: supervisorDeviceId, healthMetric: label === this._t("labels.cpu") ? "cpu" : "memory" }, supervisor?.diagnostics?.[label === this._t("labels.cpu") ? "cpu" : "ram"],
 					)).join("")}
 				</div>
 			</div>` : "";
@@ -2820,7 +2825,7 @@ class HaServerHealthCard extends HTMLElement {
 		}
 		const shown = Number.isFinite(displayValue)
 			? new Intl.NumberFormat(this._language(), { maximumFractionDigits: decimals }).format(displayValue)
-			: this._t("common.notAvailable");
+			: options.loadingMetric ? "--" : this._t("common.notAvailable");
 		const variation = options.showVariation24h ? this._formatMetricVariation24h(entityId) : "";
 		const variationTooltip = options.showVariation24h ? this._metricVariation24hTooltip(entityId) : "";
 		const healthLevel = options.healthMetric ? this._metricHealthLevel(options.healthMetric, raw) : "";
