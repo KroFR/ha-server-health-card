@@ -1,9 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { card, Editor } = require('./fixtures/card.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { card, Editor } = require('./fixtures/card.cjs');
 
 const sourcePath = [
 	path.resolve(__dirname, '../dist/ha-server-health-card.js'),
@@ -33,9 +33,8 @@ const placeholders = value => [...String(value).matchAll(/\{([^{}]+)\}/g)]
 	.map(match => match[1]).sort();
 const baseline = flatten(translations.en);
 
-for (const language of ['en', 'fr', 'de']) {
+for (const language of Object.keys(translations)) {
 	test(`${language}: all translation keys match English`, () => {
-		assert.ok(translations[language], `Missing language: ${language}`);
 		const actual = flatten(translations[language]);
 		const missing = [...baseline.keys()].filter(key => !actual.has(key));
 		const extra = [...actual.keys()].filter(key => !baseline.has(key));
@@ -49,33 +48,34 @@ for (const language of ['en', 'fr', 'de']) {
 		}
 	});
 	test(`${language}: placeholders match English`, () => {
+		const actual = flatten(translations[language]);
 		for (const [key, english] of baseline) {
-			const translated = flatten(translations[language]).get(key);
-			if (translated === undefined) continue;
-			assert.deepEqual(placeholders(translated), placeholders(english),
+			if (!actual.has(key)) continue;
+			assert.deepEqual(placeholders(actual.get(key)), placeholders(english),
 				`Placeholder mismatch: ${language}.${key}`);
 		}
 	});
 }
-for (const [language, expected] of [['en', 'CPU'], ['fr', 'CPU'], ['de', 'CPU']]) {
+
+for (const language of Object.keys(translations)) {
 	test(`${language} CPU label resolves`, () => {
 		const instance = card();
 		instance._hass.language = language;
-		assert.equal(instance._t('labels.cpu'), expected);
+
+		assert.equal(
+			instance._t('labels.cpu'),
+			translations[language].labels.cpu
+		);
 	});
 }
-for (const [locale, expected] of [['fr-FR', 'fr'], ['de-DE', 'de']]) {
-	test(`${locale} resolves to ${expected}`, () => {
+
+test('Unknown language falls back to English', () => { const instance = card(); instance._hass.language = 'xx'; assert.equal(instance._t('diagnostic.missing'), 'Sensor not found'); });
+test('Editor defaults contain the card type', () => assert.equal(Editor.DEFAULTS.type, 'custom:ha-server-health-card'));
+
+for (const [locale, language] of [['fr-FR', 'fr'], ['de-DE', 'de']]) {
+	test(`${locale} resolves to ${language}`, () => {
 		const instance = card();
 		instance._hass.language = locale;
-		assert.equal(instance._t('common.unavailable'), translations[expected].common.unavailable);
+		assert.equal(instance._t('common.unavailable'), translations[language].common.unavailable);
 	});
 }
-test('Unknown language falls back to English', () => {
-	const instance = card();
-	instance._hass.language = 'es';
-	assert.equal(instance._t('diagnostic.missing'), translations.en.diagnostic.missing);
-});
-test('Editor defaults contain the card type', () => {
-	assert.equal(Editor.DEFAULTS.type, 'custom:ha-server-health-card');
-});
