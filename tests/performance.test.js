@@ -1,3 +1,10 @@
+/**
+ * Translation and locale checks currently contained in performance.test.js.
+ * Despite its filename, this file currently duplicates translation tests:
+ * dictionary integrity, language resolution, plural rules and locale formatting.
+ * It does not measure rendering speed or update frequency.
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { card, Editor } = require('./fixtures/card.cjs');

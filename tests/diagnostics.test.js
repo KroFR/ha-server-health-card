@@ -1,3 +1,10 @@
+/**
+ * Missing-metric diagnostic regression tests.
+ * Checks missing, disabled, unavailable, unknown, ambiguous and Recorder cases;
+ * verifies loading placeholders suppress premature warnings and diagnostics
+ * return after loading when metrics remain unavailable.
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { card, state } = require('./fixtures/card.cjs');

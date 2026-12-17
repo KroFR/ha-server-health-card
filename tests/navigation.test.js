@@ -1,3 +1,9 @@
+/**
+ * Navigation regression tests.
+ * Checks more-info on available integrations, navigation for missing integrations,
+ * encoded App paths, and rejection of invalid entity identifiers.
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { card, state } = require('./fixtures/card.cjs');

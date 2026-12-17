@@ -1,3 +1,9 @@
+/**
+ * Section visibility and diagnostic markup tests.
+ * Checks default and explicitly hidden sections, diagnostic wrapping for
+ * missing metrics, and unchanged markup when no diagnostic is required.
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { card, state } = require('./fixtures/card.cjs');
