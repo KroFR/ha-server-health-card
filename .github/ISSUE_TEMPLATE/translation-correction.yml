@@ -1,6 +1,6 @@
 name: "🌍 Report a translation issue"
 description: "Report an incorrect translation or suggest better wording."
-title: "[Translation]: "
+title: "[Translation Issue]: "
 labels: ["translation"]
 
 body:
@@ -22,6 +22,16 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: native-speaker
+    attributes:
+      label: Are you a native speaker of this language?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+
   - type: input
     id: affected-text
     attributes:
@@ -32,28 +42,10 @@ body:
       required: true
 
   - type: textarea
-    id: current-translation
+    id: translation-issue
     attributes:
-      label: Current translation
-      description: Copy the text currently displayed in the card.
+      label: Translation issue
+      description: Copy the text currently displayed on the card and provide the expected corrected text.
       placeholder: "Current text..."
     validations:
       required: true
-
-  - type: textarea
-    id: suggested-translation
-    attributes:
-      label: Suggested correction
-      description: Provide the corrected or improved wording.
-      placeholder: "Suggested text..."
-    validations:
-      required: true
-
-  - type: textarea
-    id: additional-context
-    attributes:
-      label: Additional context
-      description: Explain the issue or provide a screenshot if helpful.
-      placeholder: "Optional explanation..."
-    validations:
-      required: false
