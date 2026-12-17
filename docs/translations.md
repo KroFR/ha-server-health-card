@@ -1,0 +1,145 @@
+# 🌍 Translations
+
+HA Server Health Card keeps its UI translations in the `TRANSLATIONS` object in `ha-server-health-card.js`. The card and visual editor share this dictionary.
+
+Currently supported and planned languages are:
+
+| # | Language | Code | Status | Human verified |
+|---|---|---|---|---|
+| 1 | English | `en` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) |
+| 2 | German | `de` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) |
+| 3 | French | `fr` | ✅ Available | ✅ by [PetziAt](https://github.com/PetziAt) |
+| 4 | Dutch | `nl` | Planned | N/A |
+| 5 | Chinese (Simplified) | `zh-hans` | Planned | N/A |
+| 6 | Italian | `it` | Planned | N/A |
+| 7 | Spanish | `es` | Planned | N/A |
+| 8 | Polish | `pl` | Planned | N/A |
+| 9 | Portuguese | `pt` / `pt-br` | Planned | N/A |
+| 10 | Swedish | `sv` | Planned | N/A |
+| 11 | Russian | `ru` | Planned | N/A |
+| 12 | Czech | `cs` | Planned | N/A |
+| 13 | Danish | `da` | Planned | N/A |
+| 14 | Norwegian Bokmål | `nb` | Planned | N/A |
+| 15 | Romanian | `ro` | Planned | N/A |
+| 16 | Ukrainian | `uk` | Planned | N/A |
+| 17 | Hungarian | `hu` | Planned | N/A |
+| 18 | Finnish | `fi` | Planned | N/A |
+| 19 | Japanese | `ja` | Planned | N/A |
+| 20 | Slovak | `sk` | Planned | N/A |
+
+## Adding a language
+
+There are two ways to contribute a new language to HA Server Health Card.
+
+### Option 1: Request a new language
+
+If you would like to see your language supported:
+
+1. Open a new GitHub issue.
+2. Select **New issue → Translation → Request a new language**.
+3. Provide the requested language and any relevant regional variant.
+
+### Option 2: Submit a translation
+
+If you would like to contribute a translation directly, open a Pull Request following these guidelines:
+
+1. Add a language dictionary to `TRANSLATIONS` using a lowercase BCP 47 tag with hyphens, such as `pt-br`. Follow the existing `meta`, `common`, `diagnostic`, `card`, `sections`, `labels`, `editor` grouping.
+2. Translate every key, preserving interpolation placeholders and plural objects.
+3. Follow the `Intl.PluralRules` conventions described below. Include `other` and any additional plural forms required by the language's CLDR rules. Do not implement manual singular/plural checks.
+4. Test locally in Home Assistant. Verify translations, tooltips, diagnostics, warning messages, regional fallbacks, and mobile layouts.
+5. Ensure the new language is selectable in the visual editor. Automatic locale resolution already uses the available dictionary keys.
+6. GitHub Actions automatically validates the Pull Request. Ensure all checks pass before requesting a review.
+
+Once your translation is ready, submit your Pull Request for review.
+
+## Plurals with `Intl.PluralRules`
+
+Different languages have different rules for singular and plural forms.
+
+`Intl.PluralRules` is a built-in JavaScript API that automatically determines the correct plural category based on the selected language and a number.
+
+Instead of manually checking whether a number equals `1`, HA Server Health Card uses `Intl.PluralRules` to select the appropriate translation.
+
+### How it works
+
+For example, English and French use different plural rules:
+
+| Count | English | French |
+|---|---|---|
+| 0 | 0 backups | 0 sauvegarde |
+| 1 | 1 backup | 1 sauvegarde |
+| 2 | 2 backups | 2 sauvegardes |
+| 5 | 5 backups | 5 sauvegardes |
+
+The correct form is automatically selected according to the language.
+
+### Defining plural translations
+
+Plural translations use an object containing the appropriate forms.
+
+For example:
+
+**English**
+```javascript
+backupCount: {
+    one: "{count} backup",
+    other: "{count} backups"
+}
+```
+
+**French**
+```javascript
+backupCount: {
+    one: "{count} sauvegarde",
+    other: "{count} sauvegardes"
+}
+```
+
+**Polish**
+```javascript
+backupCount: {
+    one: "{count} kopia zapasowa",
+    few: "{count} kopie zapasowe",
+    many: "{count} kopii zapasowych",
+    other: "{count} kopii zapasowej"
+}
+```
+
+The `{count}` placeholder is automatically replaced with the formatted number.
+
+### Plural categories
+
+`Intl.PluralRules` supports six possible categories:
+
+| Category | Description |
+|---|---|
+| `zero` | Special form for zero, when required |
+| `one` | Singular-like form |
+| `two` | Dual form, used by some languages |
+| `few` | Form used for certain small-number patterns |
+| `many` | Form used for certain larger-number patterns |
+| `other` | Default form and required fallback |
+
+Not every language uses all six categories.
+
+For example:
+- English, French, and German generally use `one` and `other`.
+- Russian uses `one`, `few`, `many`, and `other`.
+- Arabic uses all six categories.
+
+**Important:** Plural categories are language-specific. A category such as `one` does not necessarily mean the number is exactly `1`.
+
+When adding a language:
+- Always provide the `other` form.
+- Include the additional categories required by the language.
+- Preserve the `{count}` placeholder where present.
+- Do not manually implement plural rules.
+
+HA Server Health Card automatically selects the correct form using `Intl.PluralRules` and formats the number using `Intl.NumberFormat`.
+
+### Further information
+
+For more details, refer to the official documentation:
+
+- [MDN Web Docs: Intl.PluralRules](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules)
+- [Unicode CLDR: Language Plural Rules](https://cldr.unicode.org/index/cldr-spec/plural-rules)
