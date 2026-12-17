@@ -16,6 +16,14 @@ const TRANSLATIONS = {
 		meta: {
 			name: "English",
 		},
+	common: {
+		unavailable: "Unavailable",
+		unknown: "Unknown",
+		notAvailable: "Not available",
+		entityNotFound: "Entity not found",
+		enabled: "Enabled",
+		disabled: "Disabled",
+	},
 		diagnostic: {
 			missing: "Sensor not found",
 			invalid: "No valid sensor value",
@@ -30,14 +38,6 @@ const TRANSLATIONS = {
 			help: "Enable the CPU and Memory percentage sensors under Settings > Devices & services > Home Assistant Supervisor > {app}.",
 			title: "Missing metrics",
 		},
-	common: {
-		unavailable: "Unavailable",
-		unknown: "Unknown",
-		notAvailable: "Not available",
-		entityNotFound: "Entity not found",
-		enabled: "Enabled",
-		disabled: "Disabled",
-	},
 	card: {
 		loading: "Loading…",
 		title: "Home Assistant Server",
@@ -251,6 +251,14 @@ const TRANSLATIONS = {
 		meta: {
 			name: "Français",
 		},
+	common: {
+		unavailable: "Indisponible",
+		unknown: "Inconnu",
+		notAvailable: "Non disponible",
+		entityNotFound: "Entité introuvable",
+		enabled: "Activé",
+		disabled: "Désactivé",
+	},
 		diagnostic: {
 			missing: "Capteur introuvable",
 			invalid: "Valeur du capteur invalide",
@@ -265,14 +273,6 @@ const TRANSLATIONS = {
 			help: "Activez les capteurs CPU et mémoire dans Paramètres > Appareils et services > Home Assistant Supervisor > {app}.",
 			title: "Données manquantes",
 		},
-	common: {
-		unavailable: "Indisponible",
-		unknown: "Inconnu",
-		notAvailable: "Non disponible",
-		entityNotFound: "Entité introuvable",
-		enabled: "Activé",
-		disabled: "Désactivé",
-	},
 	card: {
 		loading: "Chargement…",
 		title: "Serveur Home Assistant",
@@ -486,6 +486,14 @@ const TRANSLATIONS = {
 		meta: {
 			name: "Deutsch",
 		},
+	common: {
+		unavailable: "Nicht verfügbar",
+		unknown: "Unbekannt",
+		notAvailable: "Nicht verfügbar",
+		entityNotFound: "Entität nicht gefunden",
+		enabled: "Aktiviert",
+		disabled: "Deaktiviert",
+	},
 		diagnostic: {
 			missing: "Sensor nicht gefunden",
 			invalid: "Ungültiger Sensorwert",
@@ -500,14 +508,6 @@ const TRANSLATIONS = {
 			help: "CPU- und Arbeitsspeicher-Sensoren unter Einstellungen > Geräte & Dienste > Home Assistant Supervisor > {app} aktivieren.",
 			title: "Fehlende Messwerte",
 		},
-	common: {
-		unavailable: "Nicht verfügbar",
-		unknown: "Unbekannt",
-		notAvailable: "Nicht verfügbar",
-		entityNotFound: "Entität nicht gefunden",
-		enabled: "Aktiviert",
-		disabled: "Deaktiviert",
-	},
 	card: {
 		loading: "Lädt…",
 		title: "Home Assistant Server",
