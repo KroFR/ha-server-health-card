@@ -7,16 +7,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping expand language support!
+        Thanks for helping make HA Server Health Card available in more languages!
 
-        Please check the existing translations and open issues
-        before requesting a new language.
+        Please check the existing translations and open issues before requesting a new language.
 
   - type: input
     id: language
     attributes:
       label: Language
-      description: Which language would you like to see supported?
+      description: Which language would you like to add?
       placeholder: "e.g. Dutch"
     validations:
       required: true
@@ -24,8 +23,8 @@ body:
   - type: input
     id: language-code
     attributes:
-      label: Language code
-      description: Use a lowercase BCP 47 language tag with hyphens.
+      label: What is the language code?
+      description: Use a lowercase BCP 47 code, such as nl, pt-br, or zh-hant.
       placeholder: "e.g. nl, pt-br, zh-hant"
     validations:
       required: true
