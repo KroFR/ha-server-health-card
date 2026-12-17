@@ -39,6 +39,7 @@ const TRANSLATIONS = {
 		disabled: "Disabled",
 	},
 	card: {
+		loading: "Loading…",
 		title: "Home Assistant Server",
 		subtitle: "Server health and system monitoring",
 		healthy: "Healthy",
@@ -61,6 +62,9 @@ const TRANSLATIONS = {
 		containersApps: "Containers & Apps",
 	},
 	labels: {
+		summarySize: "Size",
+		summaryGrowth: "Growth",
+		uptimeDaysHours: "{days}d {hours}h",
 		cpu: "CPU",
 		memory: "Memory",
 		disk: "Disk",
@@ -270,6 +274,7 @@ const TRANSLATIONS = {
 		disabled: "Désactivé",
 	},
 	card: {
+		loading: "Chargement…",
 		title: "Serveur Home Assistant",
 		subtitle: "Santé du serveur et supervision du système",
 		healthy: "Sain",
@@ -292,6 +297,9 @@ const TRANSLATIONS = {
 		containersApps: "Conteneurs & Apps",
 	},
 	labels: {
+		summarySize: "Taille",
+		summaryGrowth: "Croissance",
+		uptimeDaysHours: "{days} j {hours} h",
 		cpu: "CPU",
 		memory: "Mémoire",
 		disk: "Disque",
@@ -501,6 +509,7 @@ const TRANSLATIONS = {
 		disabled: "Deaktiviert",
 	},
 	card: {
+		loading: "Lädt…",
 		title: "Home Assistant Server",
 		subtitle: "Serverzustand und Systemüberwachung",
 		healthy: "Gesund",
@@ -523,6 +532,9 @@ const TRANSLATIONS = {
 		containersApps: "Container & Apps",
 	},
 	labels: {
+		summarySize: "Größe",
+		summaryGrowth: "Wachstum",
+		uptimeDaysHours: "{days} T {hours} Std",
 		cpu: "CPU",
 		memory: "Arbeitsspeicher",
 		disk: "Festplatte",
@@ -1218,7 +1230,7 @@ class HaServerHealthCard extends HTMLElement {
 		const totalHours = Math.floor(seconds / 3600);
 		const days = Math.floor(totalHours / 24);
 		const hours = totalHours % 24;
-		return `${days}d ${hours}h`;
+		return this._t("labels.uptimeDaysHours").replace("{days}", String(days)).replace("{hours}", String(hours));
 	}
 
 	_localePreferencesSignature() {
@@ -2367,7 +2379,7 @@ class HaServerHealthCard extends HTMLElement {
 				? `${growth.percent > 0 ? "+" : growth.percent < 0 ? "−" : "±"}${new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(Math.abs(growth.percent))}%`
 				: this._t("common.notAvailable");
 			const sizeLevel = this._metricHealthLevel("database");
-			return `<span class="section-summary database-section-summary" data-section-summary="${id}">${this._summaryItem("Size", size, sizeLevel)}${this._summaryItem("Growth", growthPercent)}</span>`;
+			return `<span class="section-summary database-section-summary" data-section-summary="${id}">${this._summaryItem(this._t("labels.summarySize"), size, sizeLevel)}${this._summaryItem(this._t("labels.summaryGrowth"), growthPercent)}</span>`;
 		}
 		if (id === "storage") {
 			const diskItems = Object.entries(this._systemMonitorDisks()).slice(0, 3).map(([mount, disk]) => {
@@ -2416,7 +2428,7 @@ class HaServerHealthCard extends HTMLElement {
 			return;
 		}
 		if (!this._hass) {
-			this.shadowRoot.innerHTML = `<ha-card><div class="loading">Loading…</div></ha-card>`;
+			this.shadowRoot.innerHTML = `<ha-card><div class="loading">${this._escape(this._t("card.loading"))}</div></ha-card>`;
 			return;
 		}
 		const health = this._health();
