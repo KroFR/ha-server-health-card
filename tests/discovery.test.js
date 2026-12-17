@@ -1,3 +1,10 @@
+/**
+ * Entity discovery regression tests.
+ * Covers stable Home Assistant translation keys, renamed and disabled sensors,
+ * manual overrides, invalid states, physical network and IPv4 selection,
+ * disk and backup metadata, uptime, and Core/Supervisor metric ambiguity.
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { card, state } = require('./fixtures/card.cjs');

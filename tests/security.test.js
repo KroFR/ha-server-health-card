@@ -1,3 +1,10 @@
+/**
+ * Security regression tests for generated HTML, URLs and navigation.
+ * Checks escaping of untrusted content, safe path segment encoding,
+ * reviewed HTML-writing sinks, absence of dynamic execution patterns,
+ * trusted image origins and rejection of unsafe external navigation.
+ */
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { card, state } = require('./fixtures/card.cjs');
