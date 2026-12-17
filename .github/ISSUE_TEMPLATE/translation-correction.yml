@@ -1,0 +1,59 @@
+name: "🌍 Report a translation issue"
+description: "Report an incorrect translation or suggest better wording."
+title: "[Translation]: "
+labels: ["translation"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve translations!
+
+        Please provide the current text and your suggested correction.
+        Translation suggestions should be reviewed by someone
+        who speaks the language.
+
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      description: Specify the language and its BCP 47 code.
+      placeholder: "e.g. French (fr)"
+    validations:
+      required: true
+
+  - type: input
+    id: affected-text
+    attributes:
+      label: Affected text or location
+      description: Identify the label, section, or translation key.
+      placeholder: "e.g. Backups section / backupCount"
+    validations:
+      required: true
+
+  - type: textarea
+    id: current-translation
+    attributes:
+      label: Current translation
+      description: Copy the text currently displayed in the card.
+      placeholder: "Current text..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggested-translation
+    attributes:
+      label: Suggested correction
+      description: Provide the corrected or improved wording.
+      placeholder: "Suggested text..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional context
+      description: Explain the issue or provide a screenshot if helpful.
+      placeholder: "Optional explanation..."
+    validations:
+      required: false
