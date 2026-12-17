@@ -1,0 +1,48 @@
+name: "🌍 Request a new language"
+description: "Request support for a new language."
+title: "[Translation Request]: "
+labels: ["translation"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping expand language support!
+
+        Please check the existing translations and open issues
+        before requesting a new language.
+
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      description: Which language would you like to see supported?
+      placeholder: "e.g. Dutch"
+    validations:
+      required: true
+
+  - type: input
+    id: language-code
+    attributes:
+      label: Language code
+      description: Use a lowercase BCP 47 language tag with hyphens.
+      placeholder: "e.g. nl, pt-br, zh-hant"
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-information
+    attributes:
+      label: Additional information
+      description: Any relevant details about the language or regional variant.
+      placeholder: "Optional details..."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to help review or verify this translation.
+          required: false
