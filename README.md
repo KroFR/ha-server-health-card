@@ -56,6 +56,7 @@ See [integrations and data sources](docs/integrations.md) for the complete requi
 | [Integrations](docs/integrations.md) | Supported sources, required sensors, and Docker update detection |
 | [Features](docs/features.md) | Detailed explanations of all card sections |
 | [Troubleshooting](docs/troubleshooting.md) | Missing metrics, unavailable sensors, and common issues |
+| [Translations](docs/translations.md) | Adding languages, locale fallback, and plural forms with `Intl.PluralRules` |
 
 ## 📄 License
 
