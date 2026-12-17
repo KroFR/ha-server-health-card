@@ -29,19 +29,24 @@ Currently supported and planned languages are:
 
 ## Adding a language
 
+> [!IMPORTANT]
+> AI-assisted translations are welcome, but contributions should only be submitted for languages you speak and understand.
+> Please review and verify all translations yourself before opening a Pull Request. Automated tools are helpful, but they do not replace human verification.
+
 There are two ways to contribute a new language to HA Server Health Card.
 
 ### Option 1: Request a new language
 
 If you would like to see your language supported:
 
-1. Open a new GitHub issue.
+1. Open a new [GitHub issue](https://github.com/KroFR/ha-server-health-card/issues/).
 2. Select **New issue → Translation → Request a new language**.
 3. Provide the requested language and any relevant regional variant.
+4. Ideally, attach a file containing all the translated strings.
 
 ### Option 2: Submit a translation
 
-If you would like to contribute a translation directly, open a Pull Request following these guidelines:
+If you would like to contribute a translation directly, open a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) following these guidelines:
 
 1. Add a language dictionary to `TRANSLATIONS` using a lowercase BCP 47 tag with hyphens, such as `pt-br`. Follow the existing `meta`, `common`, `diagnostic`, `card`, `sections`, `labels`, `editor` grouping.
 2. Translate every key, preserving interpolation placeholders and plural objects.
