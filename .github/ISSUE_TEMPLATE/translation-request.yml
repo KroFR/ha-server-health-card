@@ -39,10 +39,12 @@ body:
     validations:
       required: false
 
-  - type: checkboxes
-    id: contribution
+  - type: dropdown
+    id: native-speaker
     attributes:
-      label: Contribution
+      label: Are you a native speaker of this language?
       options:
-        - label: I am willing to help review or verify this translation.
-          required: false
+        - "Yes"
+        - "No"
+    validations:
+      required: false
