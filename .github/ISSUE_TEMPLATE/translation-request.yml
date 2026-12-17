@@ -30,15 +30,6 @@ body:
     validations:
       required: true
 
-  - type: textarea
-    id: additional-information
-    attributes:
-      label: Additional information
-      description: Any relevant details about the language or regional variant.
-      placeholder: "Optional details..."
-    validations:
-      required: false
-
   - type: dropdown
     id: native-speaker
     attributes:
@@ -46,5 +37,14 @@ body:
       options:
         - "Yes"
         - "No"
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-information
+    attributes:
+      label: Additional information
+      description: Any relevant details about the language or regional variant.
+      placeholder: "Optional details..."
     validations:
       required: false
