@@ -3767,7 +3767,8 @@ class HaServerHealthCard extends HTMLElement {
 			.metric-diagnostic-tile > .mini-graph,.metric-diagnostic-tile > .version-tile,.metric-diagnostic-tile > .storage-volume { width:100%; height:100%; box-sizing:border-box; }
 			.storage-list:has(.container-diagnostic-toggle) { overflow:visible; }
 			.container-diagnostic-wrap { position:relative; display:inline-flex; align-items:center; margin-left:4px; vertical-align:middle; transform: translateY(-2px);}
-			.container-diagnostic-toggle { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; background:transparent; color:var(--secondary-text-color); cursor:pointer; }
+			.container-diagnostic-toggle { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; padding:0; border:0; background:transparent; color:var(--secondary-text-color); cursor:help; }
+			.instance-stat.is-static[title], .metric-variation[title], .container-update-badge[title] { cursor:help; }
 			.container-diagnostic-toggle ha-icon { --mdc-icon-size:15px; }
 			.container-diagnostic-toggle:focus-visible { outline:1px solid var(--primary-color); border-radius:4px; }
 			.container-diagnostic-popup { display:none; position:absolute; z-index:20; left:0; bottom:calc(100% + 5px); width:max-content; max-width:min(290px,75vw); padding:9px; border:1px solid var(--divider-color); border-radius:7px; background:var(--card-background-color); color:var(--primary-text-color); box-shadow:0 3px 12px rgba(0,0,0,.25); font-size:11px; font-weight:400; line-height:1.5; white-space:normal; }
