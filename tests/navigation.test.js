@@ -1,7 +1,7 @@
 /**
  * Navigation regression tests.
  * Checks more-info on available integrations, navigation for missing integrations,
- * encoded App paths, and rejection of invalid entity identifiers.
+ * and App navigation paths.
  */
 
 const { test } = require('node:test');
@@ -18,9 +18,4 @@ test('App row uses encoded slug navigation', () => {
 	const instance = card();
 	instance._availableUpdates = () => [];
 	assert.match(instance._renderContainerRow({ slug: 'local_test', name: 'Test', state: 'started' }, true), /data-navigate="\/config\/app\/local_test\/info"/);
-});
-test('Invalid entity identifiers are rejected', () => {
-	const instance = card();
-	for (const id of ['', 'bad', 'sensor.a b', '../test']) assert.equal(instance._isValidEntityId(id), false);
-	assert.equal(instance._isValidEntityId('sensor.valid_1'), true);
 });

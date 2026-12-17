@@ -89,3 +89,14 @@ test('System render passes loading state to Core and Supervisor metrics', () => 
 	assert.equal(recorderCalls.length, 4);
 	assert.ok(recorderCalls.every(call => call.options.loadingMetric === true));
 });
+
+// Diagnostic markup behavior (moved from visibility tests).
+test('Missing diagnostic wraps unavailable tile', () => {
+	const html = '<button class="mini-graph"><strong data-role="metric-value">Not available</strong></button>';
+	const result = card()._diagnosticTile(html, 'CPU', 'missing');
+	assert.match(result, /metric-diagnostic-tile is-unavailable/);
+	assert.match(result, /data-container-diagnostic/);
+});
+test('Valid diagnostic leaves markup unchanged', () => {
+	assert.equal(card()._diagnosticTile('<button>ok</button>', 'CPU', null), '<button>ok</button>');
+});
