@@ -95,7 +95,7 @@ const TRANSLATIONS = {
 		scenes: "Scenes",
 		helpers: "Helpers",
 		unavailableEntities: "Unavailable",
-		filteredEntities: "{count} filtered",
+		filteredEntities: { one: "{count} filtered", other: "{count} filtered" },
 		repairs: "Repairs",
 		warnings: "Warnings",
 		errors: "Errors",
@@ -103,7 +103,7 @@ const TRANSLATIONS = {
 		availableUpdates: "Available updates",
 		haCoreUpdateAvailable: "HA Core update",
 		haOsUpdateAvailable: "HA OS update",
-		available: "available",
+		available: { one: "available", other: "available" },
 		update: "Update",
 		details: "Details",
 		updateTypeMarketplace: "Marketplace",
@@ -137,7 +137,7 @@ const TRANSLATIONS = {
 		usedOf: "{used} used of {total}",
 		freeSpace: "{free} free",
 		backupLocations: "Backup locations",
-		backupCount: "{count} backups",
+		backupCount: { one: "{count} backup", other: "{count} backups" },
 		backupLatest: "Latest: {date}",
 		backupProtected: "Encrypted",
 		backupDetails: "Backups",
@@ -208,8 +208,7 @@ const TRANSLATIONS = {
 		unavailableThresholdCount: "Count",
 		unavailableEntitiesExclusions: "Unavailable entities exclusions",
 		unavailableExclusionsHelp: "Excluded entities are ignored when calculating the Unavailable entities health status.",
-		unavailableExclusionsCountSingular: "{count} exclusion",
-		unavailableExclusionsCountPlural: "{count} exclusions",
+		unavailableExclusionsCount: { one: "{count} exclusion", other: "{count} exclusions" },
 		specificExcludedEntities: "Specific entities",
 		excludedLabels: "Labels",
 		wildcardPatterns: "Wildcard patterns",
@@ -330,7 +329,7 @@ const TRANSLATIONS = {
 		scenes: "Scènes",
 		helpers: "Entrées",
 		unavailableEntities: "Indisponibles",
-		filteredEntities: "{count} filtrée(s)",
+		filteredEntities: { one: "{count} filtrée", other: "{count} filtrées" },
 		repairs: "Réparations",
 		warnings: "Avertissements",
 		errors: "Erreurs",
@@ -338,7 +337,7 @@ const TRANSLATIONS = {
 		availableUpdates: "Mises à jour disponibles",
 		haCoreUpdateAvailable: "Mise à jour HA Core",
 		haOsUpdateAvailable: "Mise à jour HA OS",
-		available: "disponible(s)",
+		available: { one: "disponible", other: "disponibles" },
 		update: "Mettre à jour",
 		details: "Détails",
 		updateTypeMarketplace: "Marketplace",
@@ -372,7 +371,7 @@ const TRANSLATIONS = {
 		usedOf: "{used} utilisés sur {total}",
 		freeSpace: "{free} libres",
 		backupLocations: "Emplacements de sauvegarde",
-		backupCount: "{count} sauvegardes",
+		backupCount: { one: "{count} sauvegarde", other: "{count} sauvegardes" },
 		backupLatest: "Dernière : {date}",
 		backupProtected: "Chiffrée",
 		backupDetails: "Sauvegardes",
@@ -443,8 +442,7 @@ const TRANSLATIONS = {
 		unavailableThresholdCount: "Nombre",
 		unavailableEntitiesExclusions: "Exclusions des entités indisponibles",
 		unavailableExclusionsHelp: "Les entités exclues sont ignorées lors du calcul de l’état de santé des entités indisponibles.",
-		unavailableExclusionsCountSingular: "{count} exclusion",
-		unavailableExclusionsCountPlural: "{count} exclusions",
+		unavailableExclusionsCount: { one: "{count} exclusion", other: "{count} exclusions" },
 		specificExcludedEntities: "Entités spécifiques",
 		excludedLabels: "Labels",
 		wildcardPatterns: "Motifs wildcard",
@@ -565,7 +563,7 @@ const TRANSLATIONS = {
 		scenes: "Szenen",
 		helpers: "Helfer",
 		unavailableEntities: "Nicht verfügbar",
-		filteredEntities: "{count} gefiltert",
+		filteredEntities: { one: "{count} gefiltert", other: "{count} gefiltert" },
 		repairs: "Reparaturen",
 		warnings: "Warnungen",
 		errors: "Fehler",
@@ -573,7 +571,7 @@ const TRANSLATIONS = {
 		availableUpdates: "Verfügbare Updates",
 		haCoreUpdateAvailable: "HA Core Update",
 		haOsUpdateAvailable: "HA OS Update",
-		available: "verfügbar",
+		available: { one: "verfügbar", other: "verfügbar" },
 		update: "Aktualisieren",
 		details: "Details",
 		updateTypeMarketplace: "Marketplace",
@@ -607,7 +605,7 @@ const TRANSLATIONS = {
 		usedOf: "{used} von {total} belegt",
 		freeSpace: "{free} frei",
 		backupLocations: "Backup-Speicherorte",
-		backupCount: "{count} Backups",
+		backupCount: { one: "{count} Backup", other: "{count} Backups" },
 		backupLatest: "Neuestes: {date}",
 		backupProtected: "Verschlüsselt",
 		backupDetails: "Backups",
@@ -678,8 +676,7 @@ const TRANSLATIONS = {
 		unavailableThresholdCount: "Anzahl",
 		unavailableEntitiesExclusions: "Ausnahmen nicht verfügbare Entitäten",
 		unavailableExclusionsHelp: "Ausgeschlossene Entitäten werden bei der Berechnung des Zustands „Nicht verfügbare Entitäten“ ignoriert.",
-		unavailableExclusionsCountSingular: "{count} Ausnahme",
-		unavailableExclusionsCountPlural: "{count} Ausnahmen",
+		unavailableExclusionsCount: { one: "{count} Ausnahme", other: "{count} Ausnahmen" },
 		specificExcludedEntities: "Bestimmte Entitäten",
 		excludedLabels: "Labels",
 		wildcardPatterns: "Wildcard-Muster",
@@ -748,6 +745,15 @@ function resolveLanguage(hass, configuredLanguage = "auto") {
 function translate(language, path) {
 	const readPath = (source) => path.split(".").reduce((value, key) => value?.[key], source);
 	return String(readPath(TRANSLATIONS[language]) ?? readPath(TRANSLATIONS.en) ?? path);
+}
+
+function translatePlural(language, path, count) {
+	const readPath = (source) => path.split(".").reduce((value, key) => value?.[key], source);
+	const category = new Intl.PluralRules(language).select(count);
+	const localized = readPath(TRANSLATIONS[language]);
+	const english = readPath(TRANSLATIONS.en);
+	const text = localized?.[category] ?? localized?.other ?? english?.[category] ?? english?.other ?? path;
+	return String(text).replaceAll("{count}", new Intl.NumberFormat(language).format(count));
 }
 
 function escapeHtml(value) {
@@ -1039,6 +1045,10 @@ class HaServerHealthCard extends HTMLElement {
 
 	_t(path) {
 		return translate(this._language(), path);
+	}
+
+	_tp(path, count) {
+		return translatePlural(this._language(), path, count);
 	}
 
 	_normalizeSectionOrder(value) {
@@ -2580,7 +2590,7 @@ class HaServerHealthCard extends HTMLElement {
 			[counts.entities, this._t("labels.total"), "", "/config/entities"],
 			[counts.enabledEntities, this._t("labels.enabledEntities"), "", "/config/entities?status=enabled"],
 			[counts.disabledEntities, this._t("labels.disabledEntities"), "", "/config/entities?status=disabled"],
-			[unavailableStats.unavailable, this._t("labels.unavailableEntities"), this._healthLevelFor("unavailableRatio", this._unavailableHealthValue(unavailableStats)), "/config/entities?sort=device&group=visible&status=unavailable", unavailableStats.filteredUnavailable > 0 ? this._t("labels.filteredEntities").replace("{count}", new Intl.NumberFormat(this._language()).format(unavailableStats.filteredUnavailable)) : ""],
+			[unavailableStats.unavailable, this._t("labels.unavailableEntities"), this._healthLevelFor("unavailableRatio", this._unavailableHealthValue(unavailableStats)), "/config/entities?sort=device&group=visible&status=unavailable", unavailableStats.filteredUnavailable > 0 ? this._tp("labels.filteredEntities", unavailableStats.filteredUnavailable) : ""],
 		];
 		const canNavigateConfiguration = this._hass?.user?.is_admin === true;
 		const renderStats = (stats) => stats.map(([value, label, level, path, detail = "", tooltip = ""]) => {
@@ -3217,7 +3227,7 @@ class HaServerHealthCard extends HTMLElement {
 			return `<section class="update-group ${key}"><div class="update-group-head"><strong>${this._escape(label)}</strong><span>${items.length}</span></div><div class="update-group-list">${items.map((state) => this._renderUpdateRow(state)).join("")}</div></section>`;
 		}).join("") : `<div class="empty"><ha-icon icon="mdi:check-circle"></ha-icon>${this._t("card.updatesUpToDate")}</div>`;
 		const updateLevel = this._healthLevelFor("updates", updates.length);
-		const badge = updates.length ? `<b class="badge update-badge ${updateLevel || "healthy"}">${updates.length} ${this._t("labels.available")}</b>` : "";
+		const badge = updates.length ? `<b class="badge update-badge ${updateLevel || "healthy"}">${updates.length} ${this._tp("labels.available", updates.length)}</b>` : "";
 		return this._renderSection("updates", "mdi:package-up", this._t("sections.updates"), `<div class="updates subsection-panel">${rows}</div>`, badge);
 	}
 
@@ -3323,7 +3333,7 @@ class HaServerHealthCard extends HTMLElement {
 		if (!agents.length) return "";
 		const rows = agents.map((agent) => {
 			const date = agent.latest?.date ? this._formatDateValue(agent.latest.date) : this._t("common.notAvailable");
-			const count = this._t("labels.backupCount").replace("{count}", new Intl.NumberFormat(this._language()).format(agent.count));
+			const count = this._tp("labels.backupCount", agent.count);
 			const latest = this._t("labels.backupLatest").replace("{date}", date);
 			const size = Number.isFinite(agent.size) ? this._formatBytes(agent.size) : this._t("common.notAvailable");
 			const statusClass = agent.failed ? "failed" : "ok";
@@ -3898,6 +3908,10 @@ class HaServerHealthCardEditor extends HTMLElement {
 		return translate(this._language(), path);
 	}
 
+	_tp(path, count) {
+		return translatePlural(this._language(), path, count);
+	}
+
 	_sectionSummary(icon, title) {
 		return `<summary><span class="section-title"><ha-icon icon="${this._escape(icon)}"></ha-icon>${this._escape(title)}</span></summary>`;
 	}
@@ -4142,7 +4156,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		const summary = panel.querySelector("[data-exclusion-summary]");
 		const count = entities + labels + patterns;
 		if (summary) {
-			summary.textContent = this._t(count === 1 ? "editor.unavailableExclusionsCountSingular" : "editor.unavailableExclusionsCountPlural").replace("{count}", count);
+			summary.textContent = this._tp("editor.unavailableExclusionsCount", count);
 		}
 		panel.classList.toggle("open", this._unavailableExclusionsOpen);
 		const button = panel.querySelector("[data-toggle-exclusions]");
