@@ -723,12 +723,26 @@ const TRANSLATIONS = {
 /* Shared utilities                                                       */
 /* ---------------------------------------------------------------------- */
 function resolveLanguage(hass, configuredLanguage = "auto") {
+	const normalize = (value) => String(value || "").trim().replace(/_/g, "-").toLowerCase();
+	const configured = normalize(configuredLanguage);
+	const tag = configured && configured !== "auto"
+		? configured
+		: normalize(hass?.locale?.language || hass?.language || "en");
+	const available = new Map(Object.keys(TRANSLATIONS).map((key) => [normalize(key), key]));
+	const match = (code) => available.get(code);
+	if (match(tag)) return match(tag);
 
-	if (configuredLanguage !== "auto" && TRANSLATIONS[configuredLanguage]) return configuredLanguage;
-	const language = String(hass?.locale?.language || hass?.language || "en")
-		.toLowerCase()
-		.split("-")[0];
-	return TRANSLATIONS[language] ? language : "en";
+	const parts = tag.split("-");
+	const base = parts[0];
+	if (base === "zh") {
+		const script = parts.find((part) => part === "hans" || part === "hant");
+		const region = parts.find((part) => ["cn", "sg", "tw", "hk", "mo"].includes(part));
+		const variant = script || ({ cn: "hans", sg: "hans", tw: "hant", hk: "hant", mo: "hant" }[region]);
+		if (variant && match(`zh-${variant}`)) return match(`zh-${variant}`);
+		// Never substitute Simplified Chinese for Traditional Chinese or vice versa.
+		return match("zh") || "en";
+	}
+	return match(base) || "en";
 }
 
 function translate(language, path) {
