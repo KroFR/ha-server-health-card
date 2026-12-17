@@ -148,3 +148,25 @@ For more details, refer to the official documentation:
 
 - [MDN Web Docs: Intl.PluralRules](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules)
 - [Unicode CLDR: Language Plural Rules](https://cldr.unicode.org/index/cldr-spec/plural-rules)
+
+## Reviewing or correcting a translation
+
+If you notice an incorrect, unclear, or unnatural translation, your feedback is welcome.
+
+There are two ways to suggest improvements:
+
+### Option 1: Report a translation issue
+
+1. Open a new [GitHub issue](https://github.com/KroFR/ha-server-health-card/issues).
+2. Select **New issue → Translation → Report an incorect translation**.
+3. Specify the language, the affected text, and your suggested correction.
+4. Provide context or a screenshot if helpful.
+
+### Option 2: Submit a correction
+
+If you speak the language and would like to fix the translation directly:
+
+1. Update the relevant entries in `TRANSLATIONS`.
+2. Preserve translation keys, placeholders, and plural forms.
+3. Verify the corrected text in Home Assistant.
+4. Submit a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) describing the changes.
