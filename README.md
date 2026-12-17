@@ -12,7 +12,7 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 
 | Light Theme | Dark Theme |
 | ----------- | ---------- |
-| <img width="452" height="728" alt="image" src="https://github.com/user-attachments/assets/61af5484-521c-48a9-898b-c61e89dc7711" /> | <img width="454" height="731" alt="image" src="https://github.com/user-attachments/assets/e6bd536c-8fcc-4c0e-8bbc-1231830e5880" /> |
+| <img width="502" height="836" alt="image" src="https://github.com/user-attachments/assets/28b38771-62e3-4a56-98a9-9b9e3f35034a" /> | <img width="503" height="837" alt="image" src="https://github.com/user-attachments/assets/7f3336d7-1ac3-4559-b2d3-f189297033fc" /> |
 
 ## ✨ Features
 
