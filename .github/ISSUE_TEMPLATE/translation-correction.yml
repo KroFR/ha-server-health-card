@@ -7,17 +7,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping improve translations!
+        Thanks for helping improve HA Server Health Card translations!
 
-        Please provide the current text and your suggested correction.
-        Translation suggestions should be reviewed by someone
-        who speaks the language.
+        Please share the current text and how you think it should be translated.
 
   - type: input
     id: language
     attributes:
       label: Language
-      description: Specify the language and its BCP 47 code.
+      description: Which language needs a correction?
       placeholder: "e.g. French (fr)"
     validations:
       required: true
