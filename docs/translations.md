@@ -4,28 +4,28 @@ HA Server Health Card keeps its UI translations in the `TRANSLATIONS` object in 
 
 Currently supported and planned languages are:
 
-| # | Language | Code | Status | Human verified |
-|---|---|---|---|---|
-| 1 | English | `en` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) |
-| 2 | German | `de` | ✅ Available | ✅ by [PetziAt](https://github.com/PetziAt) |
-| 3 | French | `fr` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) |
-| 4 | Dutch | `nl` | Planned | N/A |
-| 5 | Chinese (Simplified) | `zh-hans` | Planned | N/A |
-| 6 | Italian | `it` | Planned | N/A |
-| 7 | Spanish | `es` | Planned | N/A |
-| 8 | Polish | `pl` | Planned | N/A |
-| 9 | Portuguese | `pt` / `pt-br` | Planned | N/A |
-| 10 | Swedish | `sv` | Planned | N/A |
-| 11 | Russian | `ru` | Planned | N/A |
-| 12 | Czech | `cs` | Planned | N/A |
-| 13 | Danish | `da` | Planned | N/A |
-| 14 | Norwegian Bokmål | `nb` | Planned | N/A |
-| 15 | Romanian | `ro` | Planned | N/A |
-| 16 | Ukrainian | `uk` | Planned | N/A |
-| 17 | Hungarian | `hu` | Planned | N/A |
-| 18 | Finnish | `fi` | Planned | N/A |
-| 19 | Japanese | `ja` | Planned | N/A |
-| 20 | Slovak | `sk` | Planned | N/A |
+| # | Language | Code | Status | Human verified | Translation file |
+|---|---|---|---|---|---|
+| 1 | English | `en` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) | [Download JSON](../translations/en.json) |
+| 2 | German | `de` | ✅ Available | ✅ by [PetziAt](https://github.com/PetziAt) | [Download JSON](../translations/de.json) |
+| 3 | French | `fr` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) | [Download JSON](../translations/fr.json) |
+| 4 | Dutch | `nl` | Planned | N/A | N/A |
+| 5 | Chinese (Simplified) | `zh-hans` | Planned | N/A | N/A |
+| 6 | Italian | `it` | Planned | N/A | N/A |
+| 7 | Spanish | `es` | Planned | N/A | N/A |
+| 8 | Polish | `pl` | Planned | N/A | N/A |
+| 9 | Portuguese | `pt` / `pt-br` | Planned | N/A | N/A |
+| 10 | Swedish | `sv` | Planned | N/A | N/A |
+| 11 | Russian | `ru` | Planned | N/A | N/A |
+| 12 | Czech | `cs` | Planned | N/A | N/A |
+| 13 | Danish | `da` | Planned | N/A | N/A |
+| 14 | Norwegian Bokmål | `nb` | Planned | N/A | N/A |
+| 15 | Romanian | `ro` | Planned | N/A | N/A |
+| 16 | Ukrainian | `uk` | Planned | N/A | N/A |
+| 17 | Hungarian | `hu` | Planned | N/A | N/A |
+| 18 | Finnish | `fi` | Planned | N/A | N/A |
+| 19 | Japanese | `ja` | Planned | N/A | N/A |
+| 20 | Slovak | `sk` | Planned | N/A | N/A |
 
 ## Adding a language
 
