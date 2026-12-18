@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'ha-server-health-card.js'
+      - 'dist/ha-server-health-card.js'
       - 'scripts/translation-source.cjs'
       - 'scripts/export-translations.cjs'
       - '.github/workflows/translation-exports.yml'
