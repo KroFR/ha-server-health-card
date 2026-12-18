@@ -27,6 +27,18 @@ Currently supported and planned languages are:
 | 19 | Japanese | `ja` | Planned | N/A | N/A |
 | 20 | Slovak | `sk` | Planned | N/A | N/A |
 
+## Translation reference files
+
+The **Translation file** column above provides downloadable JSON dictionaries for the languages currently supported by HA Server Health Card. Use one as a reference when preparing a new translation.
+
+1. Download an existing JSON file, such as [English (`en.json`)](../translations/en.json).
+2. Translate the values while preserving every key, interpolation placeholder (such as `{count}`), and plural category structure. Follow the [`Intl.PluralRules` guidelines](#plurals-with-intlpluralrules) below.
+3. Add your translated dictionary to `TRANSLATIONS` in `ha-server-health-card.js`, using the appropriate lowercase BCP 47 language tag. Ensure the language is available in the visual editor.
+4. Submit your Pull Request. GitHub Actions validates the translation, and the reference JSON files are automatically generated after merging.
+
+> [!NOTE]
+> JSON files are generated references, not the card's translation source. Do not submit changes to `translations/*.json` alone. The source of truth remains `TRANSLATIONS` in `ha-server-health-card.js`.
+
 ## Adding a language
 
 > [!IMPORTANT]
