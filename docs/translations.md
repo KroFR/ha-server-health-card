@@ -7,8 +7,8 @@ Currently supported and planned languages are:
 | # | Language | Code | Status | Human verified |
 |---|---|---|---|---|
 | 1 | English | `en` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) |
-| 2 | German | `de` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) |
-| 3 | French | `fr` | ✅ Available | ✅ by [PetziAt](https://github.com/PetziAt) |
+| 2 | German | `de` | ✅ Available | ✅ by [PetziAt](https://github.com/PetziAt) |
+| 3 | French | `fr` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) |
 | 4 | Dutch | `nl` | Planned | N/A |
 | 5 | Chinese (Simplified) | `zh-hans` | Planned | N/A |
 | 6 | Italian | `it` | Planned | N/A |
