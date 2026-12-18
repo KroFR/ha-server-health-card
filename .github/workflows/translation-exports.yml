@@ -1,35 +1,40 @@
 name: Translation exports
 
 on:
-  pull_request:
-    paths:
-      - 'ha-server-health-card.js'
-      - 'scripts/translation-source.cjs'
-      - 'scripts/export-translations.cjs'
-      - 'translations/**'
-      - '.github/workflows/translation-exports.yml'
   push:
     branches: [main]
     paths:
       - 'ha-server-health-card.js'
       - 'scripts/translation-source.cjs'
       - 'scripts/export-translations.cjs'
-      - 'translations/**'
       - '.github/workflows/translation-exports.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  verify-exports:
+  export-translations:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify translation reference files
-        run: node scripts/export-translations.cjs --check
+      - name: Generate translation JSON files
+        run: node scripts/export-translations.cjs --write
+      - name: Commit updated translation files
+        run: |
+          if [[ -z "$(git status --porcelain -- translations/)" ]]; then
+            echo "Translation files are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- translations/
+          git commit -m "chore: update generated translation references"
+          git push
