@@ -9,7 +9,7 @@ if (!['--write', '--check'].includes(mode) || process.argv.length !== 3) {
 	console.error('Usage: node scripts/export-translations.cjs --write|--check');
 	process.exit(2);
 }
-const source = fs.readFileSync(path.join(root, 'ha-server-health-card.js'), 'utf8');
+const source = fs.readFileSync(path.join(root, 'dist', 'ha-server-health-card.js'), 'utf8');
 const { translations } = extractTranslations(source);
 const directory = path.join(root, 'translations');
 if (mode === '--write') fs.mkdirSync(directory, { recursive: true });
