@@ -18,12 +18,8 @@ const sourcePath = [
 ].find(candidate => fs.existsSync(candidate));
 assert.ok(sourcePath, 'Production JavaScript not found in dist/ or repository root');
 const source = fs.readFileSync(sourcePath, 'utf8');
-const start = source.indexOf('const TRANSLATIONS = {');
-assert.notEqual(start, -1, 'TRANSLATIONS declaration not found');
-const end = source.indexOf('\n};', start);
-assert.notEqual(end, -1, 'TRANSLATIONS closing brace not found');
-const translations = vm.runInNewContext(`${source.slice(start, end + 3)}\nTRANSLATIONS`, {});
-
+const { extractTranslations } = require('../scripts/translation-source.cjs');
+const { translations, declaration } = extractTranslations(source);
 const pluralCategories = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
 const isPlural = value => value && typeof value === 'object' && !Array.isArray(value);
 const flatten = (object, prefix = '') => {
@@ -71,7 +67,7 @@ const utilitiesStart = source.indexOf('function resolveLanguage(');
 const utilitiesEnd = source.indexOf('function escapeHtml(', utilitiesStart);
 assert.ok(utilitiesStart >= 0 && utilitiesEnd > utilitiesStart, 'Language utilities not found');
 const utilities = vm.runInNewContext(
-    `${source.slice(start, end + 3)}\n${source.slice(utilitiesStart, utilitiesEnd)}\n({resolveLanguage, translatePlural})`,
+    `${declaration}\n${source.slice(utilitiesStart, utilitiesEnd)}\n({resolveLanguage, translatePlural})`,
     { Intl }
 );
 const resolve = (tag, configured = 'auto') => utilities.resolveLanguage({ language: tag }, configured);
@@ -87,7 +83,7 @@ test('Chinese script resolution never substitutes another script', () => {
     for (const tag of ['zh-CN', 'zh-SG', 'zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant', 'ZH-Hans']) {
         assert.equal(resolve(tag), 'en', tag); // Neither Chinese script is installed yet.
     }
-    const scriptSource = source.slice(start, end + 3).replace(/\n};$/, '\n  "zh-hans": { meta: { name: "Simplified" } },\n  "zh-hant": { meta: { name: "Traditional" } }\n};');
+    const scriptSource = declaration.replace(/};$/, '"zh-hans": { meta: { name: "Simplified" } }, "zh-hant": { meta: { name: "Traditional" } } };');
     const scripted = vm.runInNewContext(`${scriptSource}\n${source.slice(utilitiesStart, utilitiesEnd)}\nresolveLanguage`, { Intl });
     for (const tag of ['zh-CN', 'zh-SG', 'ZH-Hans']) assert.equal(scripted({ language: tag }), 'zh-hans');
     for (const tag of ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant']) assert.equal(scripted({ language: tag }), 'zh-hant');
