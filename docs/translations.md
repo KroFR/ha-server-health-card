@@ -27,47 +27,30 @@ Currently supported and planned languages are:
 | 19 | Japanese | `ja` | Planned | N/A | N/A |
 | 20 | Slovak | `sk` | Planned | N/A | N/A |
 
-## Translation reference files
-
-The **Translation file** column above provides downloadable JSON dictionaries for the languages currently supported by HA Server Health Card. Use one as a reference when preparing a new translation.
-
-1. Download an existing JSON file, such as [English (`en.json`)](../translations/en.json).
-2. Translate the values while preserving every key, interpolation placeholder (such as `{count}`), and plural category structure. Follow the [`Intl.PluralRules` guidelines](#plurals-with-intlpluralrules) below.
-3. Add your translated dictionary to `TRANSLATIONS` in `ha-server-health-card.js`, using the appropriate lowercase BCP 47 language tag. Ensure the language is available in the visual editor.
-4. Submit your Pull Request. GitHub Actions validates the translation, and the reference JSON files are automatically generated after merging.
-
-> [!NOTE]
-> JSON files are generated references, not the card's translation source. Do not submit changes to `translations/*.json` alone. The source of truth remains `TRANSLATIONS` in `ha-server-health-card.js`.
-
 ## Adding a language
 
 > [!IMPORTANT]
 > AI-assisted translations are welcome, but contributions should only be submitted for languages you speak and understand.
 > Please review and verify all translations yourself before opening a Pull Request. Automated tools are helpful, but they do not replace human verification.
 
-There are two ways to contribute a new language to HA Server Health Card.
+There are two ways to contribute:
 
 ### Option 1: Request a new language
 
-If you would like to see your language supported:
-
-1. Open a new [GitHub issue](https://github.com/KroFR/ha-server-health-card/issues/).
-2. Select **New issue → Translation → Request a new language**.
-3. Provide the requested language and any relevant regional variant.
-4. Ideally, attach a file containing all the translated strings.
+1. Open a [GitHub issue](https://github.com/KroFR/ha-server-health-card/issues/).
+2. Select **New issue → Request a new language**.
+3. Specify the language and regional variant, if relevant. Ideally, attach a file containing all the translated strings.
 
 ### Option 2: Submit a translation
 
-If you would like to contribute a translation directly, open a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) following these guidelines:
-
-1. Add a language dictionary to `TRANSLATIONS` using a lowercase BCP 47 tag with hyphens, such as `pt-br`. Follow the existing `meta`, `common`, `diagnostic`, `card`, `sections`, `labels`, `editor` grouping.
-2. Translate every key, preserving interpolation placeholders and plural objects.
-3. Follow the `Intl.PluralRules` conventions described below. Include `other` and any additional plural forms required by the language's CLDR rules. Do not implement manual singular/plural checks.
+1. Download an existing dictionary from the **Translation file** column above, such as [English (`en.json`)](../translations/en.json), to use as a reference.
+2. Add your language to `TRANSLATIONS` in `ha-server-health-card.js` using a lowercase BCP 47 tag (for example, `pt-br`). Keep the `meta`, `common`, `diagnostic`, `card`, `sections`, `labels`, `editor` grouping.
+3. Translate every value, preserving keys, placeholders (such as `{count}`), and the [plural categories](#plurals-with-intlpluralrules) required by `Intl.PluralRules`. Include `other`; do not write manual plural checks.
 4. Test locally in Home Assistant. Verify translations, tooltips, diagnostics, warning messages, regional fallbacks, and mobile layouts.
-5. Ensure the new language is selectable in the visual editor. Automatic locale resolution already uses the available dictionary keys.
-6. GitHub Actions automatically validates the Pull Request. Ensure all checks pass before requesting a review.
+5. Submit a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) and ensure the GitHub Actions validation checks pass.
 
-Once your translation is ready, submit your Pull Request for review.
+> [!NOTE]
+> Translation JSON files are automatically generated after a Pull Request is merged. Contributors only need to update `TRANSLATIONS` in `ha-server-health-card.js`.
 
 ## Plurals with `Intl.PluralRules`
 
@@ -170,7 +153,7 @@ There are two ways to suggest improvements:
 ### Option 1: Report a translation issue
 
 1. Open a new [GitHub issue](https://github.com/KroFR/ha-server-health-card/issues).
-2. Select **New issue → Translation → Report an incorect translation**.
+2. Select **New issue → Report a translation issue**.
 3. Specify the language, the affected text, and your suggested correction.
 4. Provide context or a screenshot if helpful.
 
@@ -180,5 +163,5 @@ If you speak the language and would like to fix the translation directly:
 
 1. Update the relevant entries in `TRANSLATIONS`.
 2. Preserve translation keys, placeholders, and plural forms.
-3. Verify the corrected text in Home Assistant.
+3. Verify the corrected text locally in Home Assistant.
 4. Submit a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) describing the changes.
