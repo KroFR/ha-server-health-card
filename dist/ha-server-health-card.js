@@ -303,9 +303,12 @@ function isValidTranslationDictionary(dictionary) {
 		&& validate(dictionary, TRANSLATIONS.en);
 }
 
+const translationRetryAfter = new Map();
+
 function loadLanguage(language) {
 	if (language === "en" || !Object.hasOwn(supportedLanguages, language)) return Promise.resolve(TRANSLATIONS.en);
 	if (loadedTranslations.has(language)) return Promise.resolve(loadedTranslations.get(language));
+	if (Date.now() < (translationRetryAfter.get(language) || 0)) return Promise.resolve(TRANSLATIONS.en);
 	if (!translationRequests.has(language)) {
 		const request = (async () => {
 			if (!translationScriptUrl) throw new Error("Unable to locate card script URL");
@@ -314,9 +317,12 @@ function loadLanguage(language) {
 			const dictionary = await response.json();
 			if (!isValidTranslationDictionary(dictionary)) throw new Error("Invalid translation dictionary");
 			loadedTranslations.set(language, dictionary);
+			translationRetryAfter.delete(language);
 			return dictionary;
 		})().catch((error) => {
 			console.warn(`[ha-server-health-card][i18n] Unable to load ${language}`, error);
+			translationRetryAfter.set(language, Date.now() + 30000);
+			translationRequests.delete(language);
 			return TRANSLATIONS.en;
 		});
 		translationRequests.set(language, request);
