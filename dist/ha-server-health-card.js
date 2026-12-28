@@ -12,7 +12,6 @@ const CARD_VERSION = "2026.12.9";
 /*  Languages                                                             */
 /* ---------------------------------------------------------------------- */
 // Generated from dist/translations/en.json. Do not edit manually.
-// Generated from dist/translations/en.json. Do not edit manually.
 const TRANSLATIONS = { en: {
   "meta": {
     "name": "English"
