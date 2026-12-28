@@ -39,7 +39,8 @@ test('Mini-graph updates after entity state changes', () => {
 test('Mini-graph updates after a language change', () => {
     const { instance, calls } = graphHarness();
     instance._updateLiveMetrics();
-    instance._hass.language = 'fr';
+    // Isolate signature invalidation from asynchronous manifest discovery.
+    instance._language = () => 'fr';
     instance._updateLiveMetrics();
     assert.equal(calls.length, 2);
 });
