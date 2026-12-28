@@ -1,113 +1,57 @@
 # 🌍 Translations
 
-HA Server Health Card uses JSON dictionaries in `dist/translations/` as the source of truth for UI translations. The card and visual editor load the selected language dynamically. English remains embedded in `ha-server-health-card.js` as a fallback if a translation cannot be loaded.
+Help translate **HA Server Health Card** into your language. You do not need to know JavaScript. Each language has its own JSON file, and GitHub Actions handles the generated files after your pull request is merged.
 
-Currently supported and planned languages are:
+Please contribute only to languages you understand well. AI tools are welcome for a first draft, but review every translation yourself.
 
-| # | Language | Code | Status | Human verified | Translation file |
-|---|---|---|---|---|---|
-| 1 | English | `en` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) | [Download JSON](../dist/translations/en.json) |
-| 2 | German | `de` | ✅ Available | ✅ by [PetziAt](https://github.com/PetziAt) | [Download JSON](../dist/translations/de.json) |
-| 3 | French | `fr` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) | [Download JSON](../dist/translations/fr.json) |
-| 4 | Dutch | `nl` | Planned | N/A | N/A |
-| 5 | Chinese (Simplified) | `zh-hans` | Planned | N/A | N/A |
-| 6 | Italian | `it` | Planned | N/A | N/A |
-| 7 | Spanish | `es` | Planned | N/A | N/A |
-| 8 | Polish | `pl` | Planned | N/A | N/A |
-| 9 | Portuguese | `pt` / `pt-br` | Planned | N/A | N/A |
-| 10 | Swedish | `sv` | Planned | N/A | N/A |
-| 11 | Russian | `ru` | Planned | N/A | N/A |
-| 12 | Czech | `cs` | Planned | N/A | N/A |
-| 13 | Danish | `da` | Planned | N/A | N/A |
-| 14 | Norwegian Bokmål | `nb` | Planned | N/A | N/A |
-| 15 | Romanian | `ro` | Planned | N/A | N/A |
-| 16 | Ukrainian | `uk` | Planned | N/A | N/A |
-| 17 | Hungarian | `hu` | Planned | N/A | N/A |
-| 18 | Finnish | `fi` | Planned | N/A | N/A |
-| 19 | Japanese | `ja` | Planned | N/A | N/A |
-| 20 | Slovak | `sk` | Planned | N/A | N/A |
+## Available languages
 
-## Adding a language
+| Language | Code | Reviewed by | JSON file |
+| --- | --- | --- | --- |
+| English | `en` | [KroFR](https://github.com/KroFR) | [en.json](../dist/translations/en.json) |
+| German | `de` | [PetziAt](https://github.com/PetziAt) | [de.json](../dist/translations/de.json) |
+| French | `fr` | [KroFR](https://github.com/KroFR) | [fr.json](../dist/translations/fr.json) |
 
 > [!IMPORTANT]
 > AI-assisted translations are welcome, but contributions should only be submitted for languages you speak and understand.
 > Please review and verify all translations yourself before opening a Pull Request. Automated tools are helpful, but they do not replace human verification.
 
-There are two ways to contribute:
+## Add a new language
 
-### Option 1: Request a new language
+1. Open [en.json](../dist/translations/en.json) and use it as your template. On GitHub, select **Raw** to download it, or use **Edit** in your fork.
+2. Create a file in `dist/translations/` named after your language code, such as `it.json` for Italian or `pt-br.json` for Brazilian Portuguese. Use lowercase language codes.
+3. Change `meta.name` to the name of your language, then translate the text values. **Keep all JSON keys, section names, braces and placeholders unchanged.** For example, translate `"{count} backups"`, but keep `{count}` exactly as written.
+4. Check that the JSON is valid. Keep commas and quotation marks in place. If possible, test the language in Home Assistant, including the visual editor and mobile view.
+5. Open a [pull request](https://github.com/KroFR/ha-server-health-card/pulls) with your new JSON file. Check that **Translation Tests** passes. If it fails, open the failed check to see which key needs attention.
 
-1. Open a [GitHub issue](https://github.com/KroFR/ha-server-health-card/issues/).
-2. Select **New issue → Request a new language**.
-3. Specify the language and regional variant, if relevant. Ideally, attach a file containing all the translated strings.
+**You do not need to edit** `ha-server-health-card.js`, `manifest.json`, or any workflow. After the pull request is merged, GitHub Actions generates and publishes the required updates automatically.
 
-### Option 2: Submit a translation
+### Example
 
-1. Download an existing dictionary from the **Translation file** column above, such as [English (`en.json`)](../dist/translations/en.json), to use as a reference.
-2. Create `dist/translations/<language-code>.json` using a lowercase BCP 47 tag for the filename (for example, `pt-br.json`). Set `meta.name` to the language’s display name and keep the `meta`, `common`, `diagnostic`, `card`, `sections`, `labels`, `editor` grouping.
-3. Translate every value, preserving keys, placeholders (such as `{count}`), and the [plural categories](#plurals-with-intlpluralrules) required by `Intl.PluralRules`. Include `other`; do not write manual plural checks.
-4. Test locally in Home Assistant. Verify translations, tooltips, diagnostics, warning messages, regional fallbacks, and mobile layouts.
-5. Submit a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) and ensure the GitHub Actions validation checks pass.
+Keep the key on the left and translate only the text on the right:
 
-> [!NOTE]
-> The translation manifest (`manifest.json`) is automatically regenerated by GitHub Actions after merging into `main`.
-> 
-> No changes to `ha-server-health-card.js` are required.
-
-## Plurals with `Intl.PluralRules`
-
-Different languages have different rules for singular and plural forms.
-
-`Intl.PluralRules` is a built-in JavaScript API that automatically determines the correct plural category based on the selected language and a number.
-
-Instead of manually checking whether a number equals `1`, HA Server Health Card uses `Intl.PluralRules` to select the appropriate translation.
-
-### How it works
-
-For example, English and French use different plural rules:
-
-| Count | English | French |
-|---|---|---|
-| 0 | 0 backups | 0 sauvegarde |
-| 1 | 1 backup | 1 sauvegarde |
-| 2 | 2 backups | 2 sauvegardes |
-| 5 | 5 backups | 5 sauvegardes |
-
-The correct form is automatically selected according to the language.
-
-### Defining plural translations
-
-Plural translations use an object containing the appropriate forms.
-
-For example:
-
-**English**
-```javascript
-backupCount: {
-    one: "{count} backup",
-    other: "{count} backups"
+```json
+{
+  "unavailable": "Non disponibile"
 }
 ```
 
-**French**
-```javascript
-backupCount: {
-    one: "{count} sauvegarde",
-    other: "{count} sauvegardes"
+This is an example of a single entry, not a complete language file. Copy the full `en.json` template for your contribution.
+
+## Plural forms and placeholders
+
+Some messages change depending on a number. You will see entries such as:
+
+```json
+"backupCount": {
+  "one": "{count} backup",
+  "other": "{count} backups"
 }
 ```
 
-**Polish**
-```javascript
-backupCount: {
-    one: "{count} kopia zapasowa",
-    few: "{count} kopie zapasowe",
-    many: "{count} kopii zapasowych",
-    other: "{count} kopii zapasowej"
-}
-```
-
-The `{count}` placeholder is automatically replaced with the formatted number.
+- Keep `{count}` unchanged. The card inserts the number automatically.
+- Translate each form naturally into your language.
+- Always keep `other`. Some languages also need `zero`, `two`, `few`, or `many`.
 
 ### Plural categories
 
@@ -131,39 +75,20 @@ For example:
 
 **Important:** Plural categories are language-specific. A category such as `one` does not necessarily mean the number is exactly `1`.
 
-When adding a language:
-- Always provide the `other` form.
-- Include the additional categories required by the language.
-- Preserve the `{count}` placeholder where present.
-- Do not manually implement plural rules.
+If you are unsure, consult the [Unicode plural rules](https://cldr.unicode.org/index/cldr-spec/plural-rules) or ask in your pull request.
 
-HA Server Health Card automatically selects the correct form using `Intl.PluralRules` and formats the number using `Intl.NumberFormat`.
+## Improve an existing translation
 
-### Further information
+1. Open the language's JSON file in the table above.
+2. Correct the text while keeping its key and any placeholders unchanged.
+3. Submit a [pull request](https://github.com/KroFR/ha-server-health-card/pulls) explaining what you changed.
 
-For more details, refer to the official documentation:
+Prefer to report an issue? Open a [translation issue](https://github.com/KroFR/ha-server-health-card/issues) and include the language, the current text, your suggested wording, and a screenshot if useful.
 
-- [MDN Web Docs: Intl.PluralRules](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules)
-- [Unicode CLDR: Language Plural Rules](https://cldr.unicode.org/index/cldr-spec/plural-rules)
+## Need help?
 
-## Reviewing or correcting a translation
+You can [request a new language or ask a question](https://github.com/KroFR/ha-server-health-card/issues) without editing any code. Mention the language and regional variant you want to contribute.
 
-If you notice an incorrect, unclear, or unnatural translation, your feedback is welcome.
+### For maintainers
 
-There are two ways to suggest improvements:
-
-### Option 1: Report a translation issue
-
-1. Open a new [GitHub issue](https://github.com/KroFR/ha-server-health-card/issues).
-2. Select **New issue → Report a translation issue**.
-3. Specify the language, the affected text, and your suggested correction.
-4. Provide context or a screenshot if helpful.
-
-### Option 2: Submit a correction
-
-If you speak the language and would like to fix the translation directly:
-
-1. Update the relevant entries in `dist/translations/<language-code>.json`.
-2. Preserve translation keys, placeholders, and plural forms.
-3. Verify the corrected text locally in Home Assistant.
-4. Submit a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) describing the changes.
+The JSON files in `dist/translations/` are the source of truth. The English fallback is embedded in the card for offline availability. `Translation Sync` regenerates the manifest and embedded English fallback after merges to `main`. Contributors should edit JSON dictionaries only.
