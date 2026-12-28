@@ -3,7 +3,7 @@
     "name": "English"
   },
   "common": {
-    "unavailable": "Unavailable xxx",
+    "unavailable": "Unavailable",
     "unknown": "Unknown",
     "notAvailable": "Not available",
     "entityNotFound": "Entity not found",
