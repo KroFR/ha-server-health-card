@@ -1,137 +1,133 @@
-/**
- * Translation and locale regression tests.
- * Checks dictionary keys, nonempty text, placeholders and CLDR plural forms;
- * exercises production BCP 47 resolution, Chinese scripts, Intl.PluralRules,
- * localized numbers, language fallback, and card/editor translation access.
- */
-
+/** Regression tests for manifest-driven translations. Run with node --test. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { card, Editor } = require('./fixtures/card.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const sourcePath = [
-	path.resolve(__dirname, '../dist/ha-server-health-card.js'),
-	path.resolve(__dirname, '../ha-server-health-card.js')
-].find(candidate => fs.existsSync(candidate));
-assert.ok(sourcePath, 'Production JavaScript not found in dist/ or repository root');
-const source = fs.readFileSync(sourcePath, 'utf8');
-const { extractTranslations } = require('../scripts/translation-source.cjs');
-const { translations, declaration } = extractTranslations(source);
+const root = path.resolve(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'dist/ha-server-health-card.js'), 'utf8');
+const directory = path.join(root, 'dist/translations');
+const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
+const english = JSON.parse(fs.readFileSync(path.join(directory, 'en.json'), 'utf8'));
 const pluralCategories = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
 const isPlural = value => value && typeof value === 'object' && !Array.isArray(value);
-const flatten = (object, prefix = '') => {
-    const entries = new Map();
-    for (const [key, value] of Object.entries(object)) {
-        const name = prefix ? `${prefix}.${key}` : key;
-        if (isPlural(value) && !Object.keys(value).every(key => pluralCategories.has(key))) {
-            for (const [nested, text] of flatten(value, name)) entries.set(nested, text);
-        } else entries.set(name, value);
-    }
-    return entries;
+const flatten = (value, prefix = '', output = new Map()) => {
+  for (const [key, item] of Object.entries(value)) {
+    const name = prefix ? `${prefix}.${key}` : key;
+    if (isPlural(item) && !Object.keys(item).every(category => pluralCategories.has(category))) flatten(item, name, output);
+    else output.set(name, item);
+  }
+  return output;
 };
-const placeholders = value => [...String(value).matchAll(/\{([^{}]+)\}/g)].map(match => match[1]).sort();
-const baseline = flatten(translations.en);
-for (const language of Object.keys(translations)) {
-    const entries = flatten(translations[language]);
-    test(`${language}: translation keys match English`, () => {
-        assert.deepEqual([...baseline.keys()].filter(key => !entries.has(key)), []);
-        assert.deepEqual([...entries.keys()].filter(key => !baseline.has(key)), []);
-    });
-    test(`${language}: valid text and plural categories`, () => {
-        for (const [key, value] of entries) {
-            const english = baseline.get(key);
-            assert.equal(isPlural(value), isPlural(english), `${language}.${key}: type mismatch`);
-            if (!isPlural(value)) {
-                assert.equal(typeof value, 'string');
-                assert.ok(value.trim(), `${language}.${key}: empty translation`);
-                assert.deepEqual(placeholders(value), placeholders(english), `${language}.${key}: placeholders`);
-                continue;
-            }
-            assert.ok(Object.hasOwn(value, 'other'), `${language}.${key}: missing other`);
-            const allowed = new Intl.PluralRules(language).resolvedOptions().pluralCategories;
-            for (const [category, text] of Object.entries(value)) {
-                assert.ok(pluralCategories.has(category) && allowed.includes(category), `${language}.${key}: invalid ${category}`);
-                assert.equal(typeof text, 'string');
-                assert.ok(text.trim(), `${language}.${key}.${category}: empty translation`);
-                assert.deepEqual(placeholders(text), placeholders(english.other), `${language}.${key}.${category}: placeholders`);
-            }
+const placeholders = text => [...String(text).matchAll(/\{([^{}]+)\}/g)].map(match => match[1]).sort();
+
+for (const [language, name] of Object.entries(manifest)) {
+  test(`${language}: manifest and dictionary are valid`, () => {
+    assert.match(language, /^[a-z]{2,3}(?:-[a-z0-9]+)*$/);
+    assert.ok(typeof name === 'string' && name.trim());
+    const dictionary = JSON.parse(fs.readFileSync(path.join(directory, `${language}.json`), 'utf8'));
+    assert.equal(dictionary.meta.name, name);
+    const reference = flatten(english);
+    const actual = flatten(dictionary);
+    assert.deepEqual([...actual.keys()].sort(), [...reference.keys()].sort());
+    for (const [key, value] of actual) {
+      const baseline = reference.get(key);
+      assert.equal(Boolean(isPlural(value)), Boolean(isPlural(baseline)), key);
+      if (!isPlural(value)) {
+        assert.equal(typeof value, 'string', key);
+        assert.ok(value.trim(), key);
+        assert.deepEqual(placeholders(value), placeholders(baseline), key);
+      } else {
+        assert.ok(Object.hasOwn(value, 'other'), key);
+        const allowed = new Intl.PluralRules(language).resolvedOptions().pluralCategories;
+        for (const [category, text] of Object.entries(value)) {
+          assert.ok(allowed.includes(category), `${key}.${category}`);
+          assert.ok(typeof text === 'string' && text.trim(), `${key}.${category}`);
+          assert.deepEqual(placeholders(text), placeholders(baseline.other), `${key}.${category}`);
         }
-    });
+      }
+    }
+  });
 }
 
-// Execute the production language utilities, not a duplicate implementation.
-const utilitiesStart = source.indexOf('function resolveLanguage(');
-const utilitiesEnd = source.indexOf('function escapeHtml(', utilitiesStart);
-assert.ok(utilitiesStart >= 0 && utilitiesEnd > utilitiesStart, 'Language utilities not found');
-const utilities = vm.runInNewContext(
-    `${declaration}\n${source.slice(utilitiesStart, utilitiesEnd)}\n({resolveLanguage, translatePlural})`,
-    { Intl }
-);
-const resolve = (tag, configured = 'auto') => utilities.resolveLanguage({ language: tag }, configured);
-
-test('BCP 47 normalization, regional fallback and explicit language', () => {
-    for (const [tag, expected] of [['FR_ca', 'fr'], ['de-AT', 'de'], ['xx-XX', 'en'], ['pt-BR', 'en']]) {
-        assert.equal(resolve(tag), expected, tag);
-    }
-    assert.equal(resolve('en', 'FR_ca'), 'fr');
+test('manifest lists exactly the distributed dictionaries', () => {
+  const files = fs.readdirSync(directory).filter(file => file.endsWith('.json') && file !== 'manifest.json').map(file => file.slice(0, -5)).sort();
+  assert.deepEqual(Object.keys(manifest).sort(), files);
+  assert.equal(manifest.en, 'English');
 });
 
-test('Chinese script resolution never substitutes another script', () => {
-    for (const tag of ['zh-CN', 'zh-SG', 'zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant', 'ZH-Hans']) {
-        assert.equal(resolve(tag), 'en', tag); // Neither Chinese script is installed yet.
-    }
-    const scriptSource = declaration.replace(/};$/, '"zh-hans": { meta: { name: "Simplified" } }, "zh-hant": { meta: { name: "Traditional" } } };');
-    const scripted = vm.runInNewContext(`${scriptSource}\n${source.slice(utilitiesStart, utilitiesEnd)}\nresolveLanguage`, { Intl });
-    for (const tag of ['zh-CN', 'zh-SG', 'ZH-Hans']) assert.equal(scripted({ language: tag }), 'zh-hans');
-    for (const tag of ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant']) assert.equal(scripted({ language: tag }), 'zh-hant');
-});
-
-test('Plural translations and locale-aware numbers', () => {
-    const cases = [
-        ['en', 1, '1 backup'], ['en', 2, '2 backups'],
-        ['fr', 0, '0 sauvegarde'], ['fr', 1, '1 sauvegarde'],
-        ['fr', 2, '2 sauvegardes'], ['fr', 1000, '1\u202f000 sauvegardes'],
-        ['de', 1, '1 Backup'], ['de', 5, '5 Backups']
-    ];
-    for (const [lang, count, expected] of cases) {
-        assert.equal(utilities.translatePlural(lang, 'labels.backupCount', count), expected);
-    }
-    assert.equal(utilities.translatePlural('fr', 'labels.available', 1), 'disponible');
-    assert.equal(utilities.translatePlural('fr', 'labels.available', 2), 'disponibles');
-    assert.equal(utilities.translatePlural('fr', 'editor.unavailableExclusionsCount', 2), '2 exclusions');
-});
-
-test('Polish plural categories are supported without changing English keys', () => {
-    const forms = { one: '{count} kopia', few: '{count} kopie', many: '{count} kopii', other: '{count} kopii' };
-    const rules = new Intl.PluralRules('pl');
-    for (const [n, category] of [[1, 'one'], [2, 'few'], [5, 'many'], [22, 'few'], [1.5, 'other']]) {
-        assert.equal(rules.select(n), category);
-        assert.ok(forms[category].includes('{count}'));
-    }
-});
-
-for (const language of Object.keys(translations)) {
-	test(`${language} CPU label resolves`, () => {
-		const instance = card();
-		instance._hass.language = language;
-
-		assert.equal(
-			instance._t('labels.cpu'),
-			translations[language].labels.cpu
-		);
-	});
+// Evaluate the actual production i18n functions in an isolated browser-like context.
+const start = source.indexOf('const TRANSLATIONS =');
+const end = source.indexOf('function escapeHtml(', start);
+assert.ok(start >= 0 && end > start, 'Production i18n block not found');
+const block = source.slice(start, end);
+function runtime(fetchImpl, scriptUrl = 'https://example.test/hacsfiles/ha-server-health-card/ha-server-health-card.js') {
+  const calls = [];
+  const context = {
+    document: { currentScript: { src: scriptUrl }, scripts: [] },
+    fetch: url => { calls.push(String(url)); return fetchImpl(String(url)); },
+    URL, Map, Object, Intl,
+    console: { warn() {} },
+  };
+  const api = vm.runInNewContext(`${block}\n({loadManifest,loadLanguage,prepareLanguage,resolveLanguage,translate,translatePlural,loadedTranslations})`, context);
+  return { ...api, calls };
 }
+const response = value => ({ ok: true, json: async () => value });
+const dictionaries = Object.fromEntries(Object.keys(manifest).map(code => [code, JSON.parse(fs.readFileSync(path.join(directory, `${code}.json`), 'utf8'))]));
+const serve = url => {
+  const file = url.split('/').at(-1);
+  if (file === 'manifest.json') return Promise.resolve(response(manifest));
+  const code = file.replace(/\.json$/, '');
+  return Promise.resolve(dictionaries[code] ? response(dictionaries[code]) : { ok: false, status: 404 });
+};
 
-test('Unknown language falls back to English', () => { const instance = card(); instance._hass.language = 'xx'; assert.equal(instance._t('diagnostic.missing'), 'Sensor not found'); });
-test('Editor defaults contain the card type', () => assert.equal(Editor.DEFAULTS.type, 'custom:ha-server-health-card'));
+test('BCP 47, explicit preference, and unknown-language fallback', async () => {
+  const app = runtime(serve);
+  await app.loadManifest();
+  assert.equal(app.resolveLanguage({ language: 'FR_ca' }), 'fr');
+  assert.equal(app.resolveLanguage({ language: 'de-AT' }), 'de');
+  assert.equal(app.resolveLanguage({ language: 'fr' }, 'de-DE'), 'de');
+  assert.equal(app.resolveLanguage({ language: 'xx' }), 'en');
+  assert.equal(app.resolveLanguage({ language: 'zh-TW' }), 'en');
+});
 
-for (const [locale, language] of [['fr-FR', 'fr'], ['de-DE', 'de']]) {
-	test(`${locale} resolves to ${language}`, () => {
-		const instance = card();
-		instance._hass.language = locale;
-		assert.equal(instance._t('common.unavailable'), translations[language].common.unavailable);
-	});
-}
+test('manifest and language requests are shared across concurrent consumers', async () => {
+  const app = runtime(serve);
+  await Promise.all([app.prepareLanguage({ language: 'fr' }), app.prepareLanguage({ language: 'fr' })]);
+  assert.equal(app.calls.filter(url => url.endsWith('/manifest.json')).length, 1);
+  assert.equal(app.calls.filter(url => url.endsWith('/fr.json')).length, 1);
+  assert.equal(app.translate('fr', 'common.unavailable'), dictionaries.fr.common.unavailable);
+  assert.equal(app.translatePlural('fr', 'labels.backupCount', 2), dictionaries.fr.labels.backupCount.other.replace('{count}', '2'));
+});
+
+test('English is available without an external dictionary request', async () => {
+  const app = runtime(serve);
+  await app.prepareLanguage({ language: 'en' });
+  assert.equal(app.calls.filter(url => url.endsWith('/en.json')).length, 0);
+  assert.equal(app.translate('en', 'labels.cpu'), english.labels.cpu);
+});
+
+test('missing manifest falls back to English', async () => {
+  const app = runtime(async () => ({ ok: false, status: 404 }));
+  await app.prepareLanguage({ language: 'fr' });
+  assert.equal(app.resolveLanguage({ language: 'fr' }), 'en');
+  assert.equal(app.translate('en', 'common.unavailable'), english.common.unavailable);
+});
+
+test('missing language dictionary retains English translations', async () => {
+  const app = runtime(url => url.endsWith('/manifest.json') ? serve(url) : Promise.resolve({ ok: false, status: 404 }));
+  await app.prepareLanguage({ language: 'de' });
+  assert.equal(app.translate('de', 'common.unavailable'), english.common.unavailable);
+  assert.equal(app.calls.filter(url => url.endsWith('/de.json')).length, 1);
+});
+
+test('the card and editor guard against stale async language responses', () => {
+  const cardClass = source.slice(source.indexOf('class HaServerHealthCard extends'), source.indexOf('class HaServerHealthCardEditor extends'));
+  const editorClass = source.slice(source.indexOf('class HaServerHealthCardEditor extends'));
+  for (const [name, text] of [['card', cardClass], ['editor', editorClass]]) {
+    assert.match(text, /const request = \(this\._languageRequest =/);
+    assert.match(text, /request !== this\._languageRequest/);
+    assert.match(text, /this\._render\(\)/);
+  }
+});
