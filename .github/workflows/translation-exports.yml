@@ -1,18 +1,14 @@
 name: Translation exports
-
 on:
   push:
     branches: [main]
     paths:
-      - 'dist/ha-server-health-card.js'
-      - 'scripts/translation-source.cjs'
-      - 'scripts/export-translations.cjs'
+      - 'dist/translations/*.json'
+      - 'scripts/generate-translation-manifest.cjs'
       - '.github/workflows/translation-exports.yml'
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   export-translations:
     runs-on: ubuntu-latest
@@ -25,16 +21,16 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - name: Generate translation JSON files
-        run: node scripts/export-translations.cjs --write
-      - name: Commit updated translation files
+      - name: Generate translation manifest
+        run: node scripts/generate-translation-manifest.cjs --write
+      - name: Commit updated manifest
         run: |
-          if [[ -z "$(git status --porcelain -- translations/ dist/translations/)" ]]; then
-            echo "Translation files are already up to date."
+          if [[ -z "$(git status --porcelain -- dist/translations/manifest.json)" ]]; then
+            echo "Translation manifest is already up to date."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- translations/ dist/translations/
-          git commit -m "chore: update generated translation references"
+          git add -- dist/translations/manifest.json
+          git commit -m "chore: update translation manifest"
           git push
