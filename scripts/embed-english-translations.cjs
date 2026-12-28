@@ -20,21 +20,33 @@ const next = source.indexOf('/* ------------------------------------------------
 if (begin < 0 || next < 0 || source.slice(next, next + 140).indexOf('Shared utilities') < 0) {
   throw new Error('Unable to locate the English translation block');
 }
+const marker = '// Generated from dist/translations/en.json. Do not edit manually.';
+const prefix = source.slice(0, begin);
+let replaceFrom = begin;
+let markerCount = 0;
+while (replaceFrom > 0) {
+  const lineEnd = replaceFrom;
+  const lineStart = source.lastIndexOf('\n', lineEnd - 2) + 1;
+  const line = source.slice(lineStart, lineEnd).trim();
+  if (line !== marker) break;
+  markerCount++;
+  replaceFrom = lineStart;
+}
 const existing = source.slice(begin, next);
 const actual = vm.runInNewContext(`${existing}\nTRANSLATIONS.en`, Object.create(null), { timeout: 1000 });
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 if (mode === '--check') {
-  if (!equal(actual, dictionary)) {
-    console.error('Embedded English translations are out of sync with en.json');
+  if (!equal(actual, dictionary) || markerCount > 1) {
+    console.error('Embedded English translations are out of sync or contain duplicate generated comments');
     process.exit(1);
   }
   console.log('Embedded English translations are synchronized.');
 } else {
-  if (equal(actual, dictionary)) {
+  if (equal(actual, dictionary) && markerCount === 1) {
     console.log('Embedded English translations are already synchronized.');
   } else {
-    const generated = `// Generated from dist/translations/en.json. Do not edit manually.\nconst TRANSLATIONS = { en: ${JSON.stringify(dictionary, null, 2)} };\n`;
-    fs.writeFileSync(target, source.slice(0, begin) + generated + source.slice(next));
+    const generated = `${marker}\nconst TRANSLATIONS = { en: ${JSON.stringify(dictionary, null, 2)} };\n`;
+    fs.writeFileSync(target, source.slice(0, replaceFrom) + generated + source.slice(next));
     console.log('Updated embedded English translations.');
   }
 }
