@@ -11,26 +11,30 @@ if (!['--write', '--check'].includes(mode) || process.argv.length !== 3) {
 }
 const source = fs.readFileSync(path.join(root, 'dist', 'ha-server-health-card.js'), 'utf8');
 const { translations } = extractTranslations(source);
-const directory = path.join(root, 'translations');
-if (mode === '--write') fs.mkdirSync(directory, { recursive: true });
+const directories = [path.join(root, 'translations'), path.join(root, 'dist', 'translations')];
+if (mode === '--write') for (const directory of directories) fs.mkdirSync(directory, { recursive: true });
 let invalid = false;
 const expected = new Set();
 for (const [language, dictionary] of Object.entries(translations)) {
 	if (!/^[a-z]{2,3}(?:-[a-z0-9]+)*$/.test(language)) throw new Error(`Invalid language code: ${language}`);
 	const filename = `${language}.json`;
 	expected.add(filename);
-	const target = path.join(directory, filename);
 	const content = JSON.stringify(dictionary, null, 2) + '\n';
-	if (mode === '--write') { fs.writeFileSync(target, content, 'utf8'); console.log(`Wrote ${filename}`); }
-	else if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== content) {
-		console.error(`Out of sync: ${filename}`); invalid = true;
+	for (const directory of directories) {
+		const target = path.join(directory, filename);
+		if (mode === '--write') { fs.writeFileSync(target, content, 'utf8'); console.log(`Wrote ${path.relative(root, target)}`); }
+		else if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== content) {
+			console.error(`Out of sync: ${path.relative(root, target)}`); invalid = true;
+		}
 	}
 }
-if (fs.existsSync(directory)) {
+for (const directory of directories) {
+	if (!fs.existsSync(directory)) continue;
 	for (const file of fs.readdirSync(directory).filter(file => file.endsWith('.json'))) {
 		if (expected.has(file)) continue;
-		if (mode === '--write') { fs.unlinkSync(path.join(directory, file)); console.log(`Removed obsolete ${file}`); }
-		else { console.error(`Obsolete translation: ${file}`); invalid = true; }
+		const target = path.join(directory, file);
+		if (mode === '--write') { fs.unlinkSync(target); console.log(`Removed obsolete ${path.relative(root, target)}`); }
+		else { console.error(`Obsolete translation: ${path.relative(root, target)}`); invalid = true; }
 	}
 }
 if (invalid) process.exit(1);
