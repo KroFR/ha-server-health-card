@@ -12,7 +12,7 @@ permissions:
   contents: write
   pull-requests: write
 jobs:
-  export-translations:
+  sync-translations:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
