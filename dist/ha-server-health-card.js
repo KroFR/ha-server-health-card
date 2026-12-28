@@ -251,6 +251,7 @@ const TRANSLATIONS = {
 /* ---------------------------------------------------------------------- */
 /* Shared utilities                                                       */
 /* ---------------------------------------------------------------------- */
+// The manifest is the authoritative list of available language files.
 let supportedLanguages = { en: TRANSLATIONS.en.meta.name };
 let manifestRequest = null;
 const loadedTranslations = new Map([["en", TRANSLATIONS.en]]);
@@ -588,7 +589,7 @@ class HaServerHealthCard extends HTMLElement {
 			section_order: this._normalizeSectionOrder(config.section_order),
 		};
 
-		prepareLanguage(this._hass, this._config?.language || "auto");
+		this._syncLanguage();
 		this._collapsedLoaded = false;
 		this._ensureCollapsedSectionsStorage();
 		this._render();
@@ -599,7 +600,7 @@ class HaServerHealthCard extends HTMLElement {
 		const previousLocaleSignature = this._localeSignature;
 		const previousTranslationLanguage = this._translationLanguage;
 		this._hass = hass;
-		prepareLanguage(this._hass, this._config?.language || "auto");
+		this._syncLanguage();
 		this.classList.toggle("dark-mode", Boolean(hass?.themes?.darkMode));
 		this._localeSignature = this._localePreferencesSignature();
 		this._translationLanguage = this._language();
@@ -638,6 +639,18 @@ class HaServerHealthCard extends HTMLElement {
 
 	_tp(path, count) {
 		return translatePlural(this._language(), path, count);
+	}
+
+	_syncLanguage() {
+		const request = (this._languageRequest = (this._languageRequest || 0) + 1);
+		prepareLanguage(this._hass, this._config?.language || "auto").then(() => {
+			if (request !== this._languageRequest || !this.isConnected || !this._config || !this._hass) return;
+			const language = this._language();
+			const dictionary = loadedTranslations.get(language) || TRANSLATIONS.en;
+			if (this._renderedLanguage === language && this._renderedDictionary === dictionary) return;
+			this._translationLanguage = language;
+			this._render();
+		});
 	}
 
 	_normalizeSectionOrder(value) {
@@ -2073,6 +2086,8 @@ class HaServerHealthCard extends HTMLElement {
 		this._containerDiagnosticsBound = false;
 		this._bindEvents();
 		this._captureSectionSignatures();
+		this._renderedLanguage = this._language();
+		this._renderedDictionary = loadedTranslations.get(this._renderedLanguage) || TRANSLATIONS.en;
 	}
 
 	_renderSection(id, icon, title, contentHtml, badgeHtml = "") {
@@ -3272,6 +3287,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	connectedCallback() {
+		this._syncLanguage();
 		this._startContainersAppsRefresh();
 		if (this._diagnosticEventsController === null && this.shadowRoot.querySelector("ha-card")) {
 			this._bindContainerDiagnostics();
@@ -3455,8 +3471,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 
 	setConfig(config) {
 		this._config = { ...config };
-		prepareLanguage(this._hass, this._config?.language || "auto");
-		loadManifest().then(() => { if (this.isConnected) this._updateLanguageSelector(); });
+		this._syncLanguage();
 		if (!this._rendered) {
 			this._render();
 			this._rendered = true;
@@ -3471,8 +3486,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		}
 		this._editorSupervisor = supervisor;
 		this._hass = hass;
-		prepareLanguage(this._hass, this._config?.language || "auto");
-		loadManifest().then(() => { if (this.isConnected) this._updateLanguageSelector(); });
+		this._syncLanguage();
 		this._loadOverrideDiscovery();
 		if (!this._rendered && this._config) {
 			this._render();
@@ -3482,6 +3496,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 	}
 
 	connectedCallback() {
+		this._syncLanguage();
 		if (!this._rendered && this._config) {
 			this._render();
 			this._rendered = true;
@@ -3503,6 +3518,24 @@ class HaServerHealthCardEditor extends HTMLElement {
 
 	_tp(path, count) {
 		return translatePlural(this._language(), path, count);
+	}
+
+	_syncLanguage() {
+		const request = (this._languageRequest = (this._languageRequest || 0) + 1);
+		prepareLanguage(this._hass, this._config?.language || "auto").then(() => {
+			if (request !== this._languageRequest || !this.isConnected || !this._config) return;
+			const language = this._language();
+			const dictionary = loadedTranslations.get(language) || TRANSLATIONS.en;
+			if (this._renderedLanguage !== language || this._renderedDictionary !== dictionary) {
+				const openSections = [...this.querySelectorAll("details.section")]
+					.map((details, index) => details.open ? index : -1).filter((index) => index >= 0);
+				this._render();
+				this._rendered = true;
+				this.querySelectorAll("details.section").forEach((details, index) => { details.open = openSections.includes(index); });
+				this._updateValues();
+			}
+			this._updateLanguageSelector();
+		});
 	}
 
 	_sectionSummary(icon, title) {
@@ -3643,6 +3676,8 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this._initializeWildcardChips();
 		this._initializeSwitches();
 		this._initializeSectionOrder();
+		this._renderedLanguage = this._language();
+		this._renderedDictionary = loadedTranslations.get(this._renderedLanguage) || TRANSLATIONS.en;
 	}
 
 	_entityOverrideSelector(metric) {
@@ -4221,6 +4256,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 	_emitConfig(config, rerender = false) {
 		const normalizedConfig = this._normalizeConfigForEmission(config);
 		this._config = normalizedConfig;
+		this._syncLanguage();
 		this.dispatchEvent(new CustomEvent("config-changed", {
 			detail: { config: { ...normalizedConfig } },
 			bubbles: true,
