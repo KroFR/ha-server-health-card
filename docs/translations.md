@@ -1,14 +1,14 @@
 # 🌍 Translations
 
-HA Server Health Card keeps its UI translations in the `TRANSLATIONS` object in `ha-server-health-card.js`. The card and visual editor share this dictionary.
+HA Server Health Card uses JSON dictionaries in `dist/translations/` as the source of truth for UI translations. The card and visual editor load the selected language dynamically. English remains embedded in `ha-server-health-card.js` as a fallback if a translation cannot be loaded.
 
 Currently supported and planned languages are:
 
 | # | Language | Code | Status | Human verified | Translation file |
 |---|---|---|---|---|---|
-| 1 | English | `en` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) | [Download JSON](../translations/en.json) |
-| 2 | German | `de` | ✅ Available | ✅ by [PetziAt](https://github.com/PetziAt) | [Download JSON](../translations/de.json) |
-| 3 | French | `fr` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) | [Download JSON](../translations/fr.json) |
+| 1 | English | `en` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) | [Download JSON](../dist/translations/en.json) |
+| 2 | German | `de` | ✅ Available | ✅ by [PetziAt](https://github.com/PetziAt) | [Download JSON](../dist/translations/de.json) |
+| 3 | French | `fr` | ✅ Available | ✅ by [KroFR](https://github.com/KroFR) | [Download JSON](../dist/translations/fr.json) |
 | 4 | Dutch | `nl` | Planned | N/A | N/A |
 | 5 | Chinese (Simplified) | `zh-hans` | Planned | N/A | N/A |
 | 6 | Italian | `it` | Planned | N/A | N/A |
@@ -43,8 +43,8 @@ There are two ways to contribute:
 
 ### Option 2: Submit a translation
 
-1. Download an existing dictionary from the **Translation file** column above, such as [English (`en.json`)](../translations/en.json), to use as a reference.
-2. Add your language to `TRANSLATIONS` in `ha-server-health-card.js` using a lowercase BCP 47 tag (for example, `pt-br`). Keep the `meta`, `common`, `diagnostic`, `card`, `sections`, `labels`, `editor` grouping.
+1. Download an existing dictionary from the **Translation file** column above, such as [English (`en.json`)](../dist/translations/en.json), to use as a reference.
+2. Create `dist/translations/<language-code>.json` using a lowercase BCP 47 tag for the filename (for example, `pt-br.json`). Set `meta.name` to the language’s display name and keep the `meta`, `common`, `diagnostic`, `card`, `sections`, `labels`, `editor` grouping.
 3. Translate every value, preserving keys, placeholders (such as `{count}`), and the [plural categories](#plurals-with-intlpluralrules) required by `Intl.PluralRules`. Include `other`; do not write manual plural checks.
 4. Test locally in Home Assistant. Verify translations, tooltips, diagnostics, warning messages, regional fallbacks, and mobile layouts.
 5. Submit a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) and ensure the GitHub Actions validation checks pass.
@@ -161,7 +161,7 @@ There are two ways to suggest improvements:
 
 If you speak the language and would like to fix the translation directly:
 
-1. Update the relevant entries in `TRANSLATIONS`.
+1. Update the relevant entries in `dist/translations/<language-code>.json`.
 2. Preserve translation keys, placeholders, and plural forms.
 3. Verify the corrected text locally in Home Assistant.
 4. Submit a [Pull Request](https://github.com/KroFR/ha-server-health-card/pulls) describing the changes.
