@@ -282,6 +282,27 @@ function loadManifest() {
 	return manifestRequest;
 }
 
+function isValidTranslationDictionary(dictionary) {
+	const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+	const pluralCategories = new Set(["zero", "one", "two", "few", "many", "other"]);
+	const placeholders = (text) => [...text.matchAll(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g)].map((match) => match[1]).sort().join("|");
+	const validate = (value, reference) => {
+		if (typeof reference === "string") return typeof value === "string" && placeholders(value) === placeholders(reference);
+		if (!isObject(reference) || !isObject(value)) return false;
+		const plural = Object.hasOwn(reference, "other") && typeof reference.other === "string";
+		if (plural) {
+			return typeof value.other === "string"
+				&& Object.entries(value).every(([key, text]) => pluralCategories.has(key)
+					&& typeof text === "string" && placeholders(text) === placeholders(reference.other));
+		}
+		return Object.keys(reference).every((key) => Object.hasOwn(value, key) && validate(value[key], reference[key]))
+			&& Object.keys(value).every((key) => Object.hasOwn(reference, key));
+	};
+	return isObject(dictionary) && isObject(dictionary.meta)
+		&& typeof dictionary.meta.name === "string" && dictionary.meta.name.trim().length > 0
+		&& validate(dictionary, TRANSLATIONS.en);
+}
+
 function loadLanguage(language) {
 	if (language === "en" || !Object.hasOwn(supportedLanguages, language)) return Promise.resolve(TRANSLATIONS.en);
 	if (loadedTranslations.has(language)) return Promise.resolve(loadedTranslations.get(language));
@@ -291,7 +312,7 @@ function loadLanguage(language) {
 			const response = await fetch(new URL(`./translations/${language}.json`, translationScriptUrl));
 			if (!response.ok) throw new Error(`Translation HTTP ${response.status}`);
 			const dictionary = await response.json();
-			if (!dictionary || typeof dictionary !== "object" || Array.isArray(dictionary)) throw new Error("Invalid translation dictionary");
+			if (!isValidTranslationDictionary(dictionary)) throw new Error("Invalid translation dictionary");
 			loadedTranslations.set(language, dictionary);
 			return dictionary;
 		})().catch((error) => {
@@ -436,6 +457,19 @@ function discoverDockerVersionUpdate(hass, registry) {
 
 const MAX_UNAVAILABLE_PATTERNS = 100;
 const MAX_UNAVAILABLE_PATTERN_LENGTH = 128;
+
+function matchesUnavailableGlob(pattern, value) {
+	const text = String(value).toLowerCase();
+	let p = 0, t = 0, star = -1, retry = 0;
+	while (t < text.length) {
+		if (p < pattern.length && pattern[p] === text[t]) { p++; t++; }
+		else if (p < pattern.length && pattern[p] === "*") { star = p++; retry = t; }
+		else if (star !== -1) { p = star + 1; t = ++retry; }
+		else return false;
+	}
+	while (p < pattern.length && pattern[p] === "*") p++;
+	return p === pattern.length;
+}
 
 function normalizeUnavailablePatterns(value) {
 	return [...new Set((Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [])
@@ -967,10 +1001,7 @@ class HaServerHealthCard extends HTMLElement {
 	_compileUnavailableExclusionPatterns(patterns = this._unavailableExclusionPatterns()) {
 		const key = patterns.join("\u0000");
 		if (this._compiledUnavailablePatterns?.key === key) return this._compiledUnavailablePatterns.patterns;
-		const compiled = patterns.map((pattern) => {
-			const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-			try { return new RegExp(`^${escaped}$`, "i"); } catch (_error) { return null; }
-		}).filter(Boolean);
+		const compiled = patterns.map((pattern) => ({ test: (id) => matchesUnavailableGlob(pattern, id) }));
 		this._compiledUnavailablePatterns = { key, patterns: compiled };
 		return compiled;
 	}
@@ -2665,7 +2696,6 @@ class HaServerHealthCard extends HTMLElement {
 			const row = `<button type="button" class="storage-volume ${tone}"${interaction}><div class="storage-volume-head"><ha-icon icon="mdi:harddisk"></ha-icon><strong>${this._escape(mount)}</strong><span class="storage-detail">${this._escape(detail)}</span><span class="storage-percent">${Number.isFinite(usage.percent) ? `${Math.round(percent)}%` : this._t("common.notAvailable")}</span></div><div class="storage-meter"><i style="width:${percent}%"></i></div></button>`;
 			return this._diagnosticTile(row, mount, this._metricMissingReason(disk.disk_use_percent || disk.disk_use || disk.disk_free, Number.isFinite(usage.percent)));
 		}).join("");
-		const missingDisks = "";
 		if (!rows && !lifetime && !(this._entityRegistry.length ? this._entityRegistry : Object.values(this._hass?.entities || {})).some((entry) => entry.platform === "hassio" && entry.translation_key === "disk_life_time" && entry.disabled_by == null && !entry.hidden)) return "";
 		const lifetimeTone = lifetime ? this._healthLevelFor("diskLifetime", lifetime.value) || "healthy" : "";
 		const lifetimeRow = lifetime ? `<button type="button" class="storage-volume storage-lifetime ${lifetimeTone}" data-more-info="${this._escape(lifetime.entityId)}" title="${this._escape(this._t("labels.diskLifetimeDescription"))}"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk-plus"></ha-icon><strong>${this._escape(this._t("labels.diskLifetime"))}</strong><span class="storage-detail">${this._escape(this._t("labels.diskLifetimeDescription"))}</span><span class="storage-percent">${this._escape(new Intl.NumberFormat(this._language(), { maximumFractionDigits: 1 }).format(lifetime.value))}%</span></div><div class="storage-meter"><i style="width:${lifetime.value}%"></i></div></button>` : (() => {
@@ -2678,7 +2708,7 @@ class HaServerHealthCard extends HTMLElement {
 			const row = `<button type="button" class="storage-volume storage-lifetime" data-navigate="${this._escape(path)}"><div class="storage-volume-head"><ha-icon icon="mdi:harddisk-plus"></ha-icon><strong>${this._escape(this._t("labels.diskLifetime"))}</strong><span class="storage-detail"></span><span class="storage-percent">${this._t("common.notAvailable")}</span></div></button>`;
 			return this._diagnosticTile(row, this._t("labels.diskLifetime"), reason);
 		})();
-		return this._renderSection("storage", "mdi:harddisk", this._t("sections.storage"), `<div class="storage-list subsection-panel">${rows}${missingDisks}${lifetimeRow}</div>`, this._sectionSummary("storage"));
+		return this._renderSection("storage", "mdi:harddisk", this._t("sections.storage"), `<div class="storage-list subsection-panel">${rows}${lifetimeRow}</div>`, this._sectionSummary("storage"));
 	}
 
 	_renderNetwork() {
