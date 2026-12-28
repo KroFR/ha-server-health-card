@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+/** Keep the embedded English fallback synchronized with dist/translations/en.json. */
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const mode = process.argv[2];
+if (!['--write', '--check'].includes(mode) || process.argv.length !== 3) {
+  console.error('Usage: node scripts/embed-english-translations.cjs --write|--check');
+  process.exit(2);
+}
+const root = path.resolve(__dirname, '..');
+const target = path.join(root, 'dist/ha-server-health-card.js');
+const dictionary = JSON.parse(fs.readFileSync(path.join(root, 'dist/translations/en.json'), 'utf8'));
+if (!dictionary || typeof dictionary !== 'object' || Array.isArray(dictionary) || dictionary.meta?.name !== 'English') {
+  throw new Error('Invalid English dictionary');
+}
+const source = fs.readFileSync(target, 'utf8');
+const begin = source.indexOf('const TRANSLATIONS =');
+const next = source.indexOf('/* ---------------------------------------------------------------------- */', begin + 1);
+if (begin < 0 || next < 0 || source.slice(next, next + 140).indexOf('Shared utilities') < 0) {
+  throw new Error('Unable to locate the English translation block');
+}
+const existing = source.slice(begin, next);
+const actual = vm.runInNewContext(`${existing}\nTRANSLATIONS.en`, Object.create(null), { timeout: 1000 });
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+if (mode === '--check') {
+  if (!equal(actual, dictionary)) {
+    console.error('Embedded English translations are out of sync with en.json');
+    process.exit(1);
+  }
+  console.log('Embedded English translations are synchronized.');
+} else {
+  if (equal(actual, dictionary)) {
+    console.log('Embedded English translations are already synchronized.');
+  } else {
+    const generated = `// Generated from dist/translations/en.json. Do not edit manually.\nconst TRANSLATIONS = { en: ${JSON.stringify(dictionary, null, 2)} };\n`;
+    fs.writeFileSync(target, source.slice(0, begin) + generated + source.slice(next));
+    console.log('Updated embedded English translations.');
+  }
+}
