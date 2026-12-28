@@ -251,22 +251,43 @@ const TRANSLATIONS = {
 /* ---------------------------------------------------------------------- */
 /* Shared utilities                                                       */
 /* ---------------------------------------------------------------------- */
-// Supported locales are explicit so unavailable JSON files are never requested.
-const SUPPORTED_LANGUAGES = { en: "English", fr: "Français", de: "Deutsch" };
+let supportedLanguages = { en: TRANSLATIONS.en.meta.name };
+let manifestRequest = null;
 const loadedTranslations = new Map([["en", TRANSLATIONS.en]]);
 const translationRequests = new Map();
 const translationScriptUrl = document.currentScript?.src
 	|| [...document.scripts].find((script) => /\/ha-server-health-card(?:[.-][^/]*)?\.js(?:[?#]|$)/.test(script.src))?.src
 	|| null;
 
+function loadManifest() {
+	if (!manifestRequest) {
+		manifestRequest = (async () => {
+			if (!translationScriptUrl) throw new Error("Unable to locate card script URL");
+			const response = await fetch(new URL("./translations/manifest.json", translationScriptUrl));
+			if (!response.ok) throw new Error(`Manifest HTTP ${response.status}`);
+			const manifest = await response.json();
+			if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw new Error("Invalid translation manifest");
+			const languages = { en: TRANSLATIONS.en.meta.name };
+			for (const [code, name] of Object.entries(manifest)) {
+				if (/^[a-z]{2,3}(?:-[a-z0-9]+)*$/.test(code) && typeof name === "string" && name.trim()) languages[code] = name;
+			}
+			supportedLanguages = languages;
+			return languages;
+		})().catch((error) => {
+			console.warn("[ha-server-health-card][i18n] Unable to load manifest", error);
+			return supportedLanguages;
+		});
+	}
+	return manifestRequest;
+}
+
 function loadLanguage(language) {
-	if (language === "en" || !Object.hasOwn(SUPPORTED_LANGUAGES, language)) return Promise.resolve(TRANSLATIONS.en);
+	if (language === "en" || !Object.hasOwn(supportedLanguages, language)) return Promise.resolve(TRANSLATIONS.en);
 	if (loadedTranslations.has(language)) return Promise.resolve(loadedTranslations.get(language));
 	if (!translationRequests.has(language)) {
 		const request = (async () => {
 			if (!translationScriptUrl) throw new Error("Unable to locate card script URL");
-			const url = new URL(`./translations/${language}.json`, translationScriptUrl);
-			const response = await fetch(url);
+			const response = await fetch(new URL(`./translations/${language}.json`, translationScriptUrl));
 			if (!response.ok) throw new Error(`Translation HTTP ${response.status}`);
 			const dictionary = await response.json();
 			if (!dictionary || typeof dictionary !== "object" || Array.isArray(dictionary)) throw new Error("Invalid translation dictionary");
@@ -281,13 +302,17 @@ function loadLanguage(language) {
 	return translationRequests.get(language);
 }
 
+function prepareLanguage(hass, configuredLanguage) {
+	return loadManifest().then(() => loadLanguage(resolveLanguage(hass, configuredLanguage)));
+}
+
 function resolveLanguage(hass, configuredLanguage = "auto") {
 	const normalize = (value) => String(value || "").trim().replace(/_/g, "-").toLowerCase();
 	const configured = normalize(configuredLanguage);
 	const tag = configured && configured !== "auto"
 		? configured
 		: normalize(hass?.locale?.language || hass?.language || "en");
-	const available = new Map(Object.keys(SUPPORTED_LANGUAGES).map((key) => [normalize(key), key]));
+	const available = new Map(Object.keys(supportedLanguages).map((key) => [normalize(key), key]));
 	const match = (code) => available.get(code);
 	if (match(tag)) return match(tag);
 
@@ -563,7 +588,7 @@ class HaServerHealthCard extends HTMLElement {
 			section_order: this._normalizeSectionOrder(config.section_order),
 		};
 
-		loadLanguage(this._language());
+		prepareLanguage(this._hass, this._config?.language || "auto");
 		this._collapsedLoaded = false;
 		this._ensureCollapsedSectionsStorage();
 		this._render();
@@ -574,7 +599,7 @@ class HaServerHealthCard extends HTMLElement {
 		const previousLocaleSignature = this._localeSignature;
 		const previousTranslationLanguage = this._translationLanguage;
 		this._hass = hass;
-		loadLanguage(this._language());
+		prepareLanguage(this._hass, this._config?.language || "auto");
 		this.classList.toggle("dark-mode", Boolean(hass?.themes?.darkMode));
 		this._localeSignature = this._localePreferencesSignature();
 		this._translationLanguage = this._language();
@@ -3430,7 +3455,8 @@ class HaServerHealthCardEditor extends HTMLElement {
 
 	setConfig(config) {
 		this._config = { ...config };
-		loadLanguage(this._language());
+		prepareLanguage(this._hass, this._config?.language || "auto");
+		loadManifest().then(() => { if (this.isConnected) this._updateLanguageSelector(); });
 		if (!this._rendered) {
 			this._render();
 			this._rendered = true;
@@ -3445,7 +3471,8 @@ class HaServerHealthCardEditor extends HTMLElement {
 		}
 		this._editorSupervisor = supervisor;
 		this._hass = hass;
-		loadLanguage(this._language());
+		prepareLanguage(this._hass, this._config?.language || "auto");
+		loadManifest().then(() => { if (this.isConnected) this._updateLanguageSelector(); });
 		this._loadOverrideDiscovery();
 		if (!this._rendered && this._config) {
 			this._render();
@@ -3662,7 +3689,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 					{ value: "percentage", label: this._t("editor.unavailableThresholdPercentage") }, { value: "count", label: this._t("editor.unavailableThresholdCount") },
 				] : [
 					{ value: "auto", label: this._t("editor.auto") },
-					...Object.entries(SUPPORTED_LANGUAGES).map(([code, language]) => ({
+					...Object.entries(supportedLanguages).map(([code, language]) => ({
 						value: code,
 						label: language,
 					})),
@@ -3672,6 +3699,17 @@ class HaServerHealthCardEditor extends HTMLElement {
 			selector.addEventListener("value-changed", (event) => this._valueChanged(event));
 		});
 	}
+
+	_updateLanguageSelector() {
+		const selector = this.querySelector('ha-selector[data-config="language"]');
+		if (!selector) return;
+		selector.selector = { select: { mode: "dropdown", options: [
+			{ value: "auto", label: this._t("editor.auto") },
+			...Object.entries(supportedLanguages).map(([value, label]) => ({ value, label })),
+		] } };
+		selector.value = this._config?.language || "auto";
+	}
+
 	_initializeInputs() {
 		this.querySelectorAll("input[data-config],select[data-config]").forEach((element) => {
 			if (element.tagName === "SELECT") {
