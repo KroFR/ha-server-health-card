@@ -10,9 +10,11 @@ class HTMLElement {
 }
 const context = {
 	HTMLElement,
+	document: { currentScript: { src: "https://ha.example/hacsfiles/ha-server-health-card/ha-server-health-card.js" }, scripts: [] },
+	fetch: async () => ({ ok: false, status: 404 }),
 	customElements: { get: key => registry.get(key), define: (key, value) => registry.set(key, value) },
 	window: { customCards: [] },
-	console: { info() {} },
+	console: { info() {}, warn() {}, debug() {}, error() {} },
 	setTimeout,
 	clearTimeout,
 	setInterval,
