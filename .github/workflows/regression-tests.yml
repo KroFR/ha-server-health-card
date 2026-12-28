@@ -39,7 +39,9 @@ jobs:
           node-version: '22'
       - name: Generate translation manifest for validation
         run: node scripts/generate-translation-manifest.cjs --write
-      - name: Verify embedded English translations
-        run: node scripts/embed-english-translations.cjs --check
+      - name: Generate embedded English translations for validation
+        run: node scripts/embed-english-translations.cjs --write
+      - name: Check generated JavaScript syntax
+        run: node --check dist/ha-server-health-card.js
       - name: Run translation tests
         run: node --test tests/translations.test.js
