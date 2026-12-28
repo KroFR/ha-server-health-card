@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pull-requests: write
 jobs:
   export-translations:
     runs-on: ubuntu-latest
@@ -23,14 +24,14 @@ jobs:
           node-version: '22'
       - name: Generate translation manifest
         run: node scripts/generate-translation-manifest.cjs --write
-      - name: Commit updated manifest
-        run: |
-          if [[ -z "$(git status --porcelain -- dist/translations/manifest.json)" ]]; then
-            echo "Translation manifest is already up to date."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- dist/translations/manifest.json
-          git commit -m "chore: update translation manifest"
-          git push
+      - name: Create or update manifest pull request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          add-paths: dist/translations/manifest.json
+          branch: automation/update-translation-manifest
+          base: main
+          commit-message: 'chore: update translation manifest'
+          title: 'chore: update translation manifest'
+          body: |
+            Automatically regenerate the translation manifest from the distributed JSON dictionaries.
+          delete-branch: true
