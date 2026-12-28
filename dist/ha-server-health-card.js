@@ -18,7 +18,7 @@ const TRANSLATIONS = { en: {
   },
   "common": {
     "unavailable": "Unavailable",
-    "unknown": "Unknown",
+    "unknown": "Unknown xXx",
     "notAvailable": "Not available",
     "entityNotFound": "Entity not found",
     "enabled": "Enabled",
