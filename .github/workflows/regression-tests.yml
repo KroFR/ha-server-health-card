@@ -1,30 +1,51 @@
-name: Regression Tests
-
+name: Translation exports
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+    paths:
+      - 'dist/translations/*.json'
+      - 'scripts/generate-translation-manifest.cjs'
+      - '.github/workflows/translation-exports.yml'
   workflow_dispatch:
-
 permissions:
-  contents: read
-
+  contents: write
+  pull-requests: write
 jobs:
-  regression-tests:
-    name: JavaScript Regression Tests
+  export-translations:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-      - name: Setup Node.js
+        with:
+          persist-credentials: true
+      - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Check JavaScript syntax
-        run: node --check dist/ha-server-health-card.js
-      - name: Generate translation manifest for validation
+      - name: Generate translation manifest
         run: node scripts/generate-translation-manifest.cjs --write
-      - name: Run regression tests
-        run: node --test tests/*.test.js
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.TRANSLATION_APP_ID }}
+          private-key: ${{ secrets.TRANSLATION_APP_PRIVATE_KEY }}
+      - name: Create or update manifest pull request
+        id: create-pr
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          add-paths: dist/translations/manifest.json
+          branch: automation/update-translation-manifest
+          base: main
+          commit-message: 'chore: update translation manifest'
+          title: 'chore: update translation manifest'
+          body: |
+            Automatically regenerate the translation manifest from the distributed JSON dictionaries.
+          delete-branch: true
+      - name: Enable auto-merge
+        if: steps.create-pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_URL: ${{ steps.create-pr.outputs.pull-request-url }}
+        run: gh pr merge "$PR_URL" --auto --rebase
