@@ -12,10 +12,6 @@ Please contribute only to languages you understand well. AI tools are welcome fo
 | German | `de` | [PetziAt](https://github.com/PetziAt) | [de.json](../dist/translations/de.json) |
 | French | `fr` | [KroFR](https://github.com/KroFR) | [fr.json](../dist/translations/fr.json) |
 
-> [!IMPORTANT]
-> AI-assisted translations are welcome, but contributions should only be submitted for languages you speak and understand.
-> Please review and verify all translations yourself before opening a Pull Request. Automated tools are helpful, but they do not replace human verification.
-
 ## Add a new language
 
 1. Open [en.json](../dist/translations/en.json) and use it as your template. On GitHub, select **Raw** to download it, or use **Edit** in your fork.
