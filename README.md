@@ -51,7 +51,7 @@ See [integrations and data sources](docs/integrations.md) for the complete requi
 
 | Guide | What you will find |
 |---|---|
-| [Installation](docs/installation.md) | HACS, and manual installation |
+| [Installation](docs/installation.md) | Marketplace, HACS, and manual installation |
 | [Configuration](docs/configuration.md) | Visual editor, YAML options, Health thresholds, and entity overrides |
 | [Integrations](docs/integrations.md) | Supported sources, required sensors, and Docker update detection |
 | [Features](docs/features.md) | Detailed explanations of all card sections |
