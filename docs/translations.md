@@ -84,7 +84,3 @@ Prefer to report an issue? Open a [translation issue](https://github.com/KroFR/h
 ## Need help?
 
 You can [request a new language or ask a question](https://github.com/KroFR/ha-server-health-card/issues) without editing any code. Mention the language and regional variant you want to contribute.
-
-### For maintainers
-
-The JSON files in `dist/translations/` are the source of truth. The English fallback is embedded in the card for offline availability. `Translation Sync` regenerates the manifest and embedded English fallback after merges to `main`. Contributors should edit JSON dictionaries only.
