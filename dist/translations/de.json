@@ -111,6 +111,7 @@
     "backupStatus": "Manager-Status",
     "backupSize": "Größe letztes Backup",
     "backupOk": "Erfolgreich",
+    "backupInProgress": "Läuft",
     "backupFailed": "Fehlgeschlagen",
     "backupSizeChange": "Änderung seit vorherigem Backup: {percent} %",
     "databaseSizeChange": "Änderung in den letzten 24 Stunden: {percent} %",
