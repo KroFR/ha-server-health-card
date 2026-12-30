@@ -35,17 +35,19 @@ while (replaceFrom > 0) {
 const existing = source.slice(begin, next);
 const actual = vm.runInNewContext(`${existing}\nTRANSLATIONS.en`, Object.create(null), { timeout: 1000 });
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const indented = JSON.stringify(dictionary, null, '\t').split('\n').map((line, index) => index ? `    ${line}` : line).join('\n');
+const generated = `${marker}\nconst TRANSLATIONS = { en: ${indented} };\n`;
+const canonical = source.slice(replaceFrom, next) === generated;
 if (mode === '--check') {
-  if (!equal(actual, dictionary) || markerCount > 1) {
+  if (!equal(actual, dictionary) || markerCount !== 1 || !canonical) {
     console.error('Embedded English translations are out of sync or contain duplicate generated comments');
     process.exit(1);
   }
   console.log('Embedded English translations are synchronized.');
 } else {
-  if (equal(actual, dictionary) && markerCount === 1) {
+  if (equal(actual, dictionary) && markerCount === 1 && canonical) {
     console.log('Embedded English translations are already synchronized.');
   } else {
-    const generated = `${marker}\nconst TRANSLATIONS = { en: ${JSON.stringify(dictionary, null, 2)} };\n`;
     fs.writeFileSync(target, source.slice(0, replaceFrom) + generated + source.slice(next));
     console.log('Updated embedded English translations.');
   }
