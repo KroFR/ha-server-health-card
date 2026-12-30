@@ -19,8 +19,8 @@ HA Server Health Card automatically discovers supported entities from Home Assis
 - **Health at a glance:** configurable Healthy, Warning, and Critical status, with issue details.
 - **System monitoring:** CPU, memory, disk, network, database, and 24-hour trends.
 - **Home Assistant insights:** versions, entities, automations, and available updates.
-- **Storage and backups:** disk usage, optional Disk Lifetime monitoring, and backup status.
-- **Containers & Apps:** detailed Supervisor monitoring for administrator accounts.
+- **Storage and backups:** disk usage, optional Disk Lifetime monitoring, and per-location backup status with cloud upload percentage.
+- **Containers & Apps:** detailed Supervisor monitoring and optional global warnings for selected stopped or failed Apps.
 - **Easy customization:** automatic entity discovery, visual editor, reorderable sections, and English, French, and German translations.
 
 ## 📦 Installation
