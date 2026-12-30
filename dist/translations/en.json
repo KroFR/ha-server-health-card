@@ -112,6 +112,7 @@
     "backupSize": "Last backup size",
     "backupOk": "Success",
     "backupInProgress": "In progress",
+    "backupUploading": "Uploading",
     "backupFailed": "Failed",
     "backupSizeChange": "Change since previous backup: {percent}%",
     "databaseSizeChange": "Change over the last 24 hours: {percent}%",
