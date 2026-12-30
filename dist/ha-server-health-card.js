@@ -1608,23 +1608,28 @@ class HaServerHealthCard extends HTMLElement {
 		const backups = this._backupManager.backups || [];
 		const knownAgents = new Map((this._backupManager.agents || []).map((agent) => [agent.agent_id, agent.name || agent.agent_id]));
 		const stats = new Map();
-		for (const backup of backups) {
+		const ordered = [...backups].sort((a, b) => {
+			const left = Date.parse(a?.date);
+			const right = Date.parse(b?.date);
+			return (Number.isFinite(right) ? right : -Infinity) - (Number.isFinite(left) ? left : -Infinity);
+		});
+		for (const backup of ordered) {
+			const timestamp = Date.parse(backup?.date);
 			const failedIds = new Set(backup?.failed_agent_ids || []);
-			for (const [agentId, details] of Object.entries(backup?.agents || {})) {
-				const current = stats.get(agentId) || { id: agentId, name: knownAgents.get(agentId) || agentId, count: 0, latest: null, size: null, protected: false, failed: false };
-				current.count += 1;
-				const timestamp = Date.parse(backup?.date);
-				if (!current.latest || (Number.isFinite(timestamp) && timestamp > current.latest.timestamp)) {
-					current.latest = { date: backup.date, timestamp: Number.isFinite(timestamp) ? timestamp : 0 };
-					current.size = Number.isFinite(Number(details?.size)) ? Number(details.size) : null;
-					current.protected = details?.protected === true;
-					current.failed = failedIds.has(agentId);
+			const copies = backup?.agents || {};
+			for (const agentId of new Set([...Object.keys(copies), ...failedIds])) {
+				const current = stats.get(agentId) || { id: agentId, name: knownAgents.get(agentId) || agentId, count: 0, latest: null, size: null, protected: false, status: "unknown" };
+				if (current.status === "unknown" && Number.isFinite(timestamp)) {
+					current.status = failedIds.has(agentId) ? "failed" : "ok";
 				}
-				stats.set(agentId, current);
-			}
-			for (const agentId of failedIds) {
-				const current = stats.get(agentId) || { id: agentId, name: knownAgents.get(agentId) || agentId, count: 0, latest: null, size: null, protected: false, failed: true };
-				current.failed = true;
+				if (Object.prototype.hasOwnProperty.call(copies, agentId)) {
+					current.count += 1;
+					if (Number.isFinite(timestamp) && (!current.latest || timestamp > current.latest.timestamp)) {
+						current.latest = { date: backup.date, timestamp };
+						current.size = Number.isFinite(Number(copies[agentId]?.size)) ? Number(copies[agentId].size) : null;
+						current.protected = copies[agentId]?.protected === true;
+					}
+				}
 				stats.set(agentId, current);
 			}
 		}
@@ -2995,8 +3000,8 @@ class HaServerHealthCard extends HTMLElement {
 			const count = this._tp("labels.backupCount", agent.count);
 			const latest = this._t("labels.backupLatest").replace("{date}", date);
 			const size = Number.isFinite(agent.size) ? this._formatBytes(agent.size) : this._t("common.notAvailable");
-			const statusClass = agent.failed ? "failed" : "ok";
-			const status = agent.failed ? this._t("labels.backupFailed") : this._t("labels.backupOk");
+			const statusClass = agent.status;
+			const status = agent.status === "failed" ? this._t("labels.backupFailed") : agent.status === "ok" ? this._t("labels.backupOk") : this._t("common.unknown");
 			const icon = agent.id === "hassio.local" ? "mdi:harddisk" : "mdi:cloud-check-outline";
 			return `<div class="backup-agent ${statusClass} is-clickable" data-navigate="/config/backup/settings" role="button" tabindex="0"><ha-icon icon="${icon}"></ha-icon><div class="backup-agent-main"><strong>${this._escape(agent.name)}</strong><small>${this._escape(count)} · ${this._escape(latest)}</small></div><div class="backup-agent-side"><span>${this._escape(size)}</span><b class="backup-result-pill ${statusClass}">${this._escape(status)}</b></div></div>`;
 		}).join("");
