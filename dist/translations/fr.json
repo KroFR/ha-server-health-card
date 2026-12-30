@@ -111,6 +111,7 @@
     "backupStatus": "État du gestionnaire",
     "backupSize": "Taille de la dernière sauvegarde",
     "backupOk": "Réussie",
+    "backupInProgress": "En cours",
     "backupFailed": "Échec",
     "backupSizeChange": "Variation depuis la sauvegarde précédente : {percent} %",
     "databaseSizeChange": "Variation sur les dernières 24 heures : {percent} %",
