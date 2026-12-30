@@ -1,5 +1,7 @@
 # 🌍 Translations
 
+[← Back to README](../README.md) · [Installation](./installation.md) · [Configuration](./configuration.md) · [Integrations](./integrations.md) · [Features](./features.md) · [Troubleshooting](./troubleshooting.md) · [Translations](./translations.md)
+
 Help translate **HA Server Health Card** into your language. You do not need to know JavaScript. Each language has its own JSON file, and GitHub Actions handles the generated files after your pull request is merged.
 
 Please contribute only to languages you understand well. AI tools are welcome for a first draft, but review every translation yourself.
