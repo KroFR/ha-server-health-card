@@ -1,5 +1,7 @@
 # 🛠️ Troubleshooting
 
+[← Back to README](../README.md) · [Installation](./installation.md) · [Configuration](./configuration.md) · [Integrations](./integrations.md) · [Features](./features.md) · [Troubleshooting](./troubleshooting.md) · [Translations](./translations.md)
+
 ### System tiles display Not available
 
 - Install or enable the [System Monitor integration](https://www.home-assistant.io/integrations/systemmonitor/)
