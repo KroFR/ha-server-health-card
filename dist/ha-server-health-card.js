@@ -1228,10 +1228,45 @@ class HaServerHealthCard extends HTMLElement {
 			const next = new Map(addons.filter((app) => selected.includes(app.slug)).map((app) => [app.slug, { name: app.name || app.slug, state: app.state }]));
 			const before = JSON.stringify([...this._monitoredAppStates || []]);
 			this._monitoredAppStates = next;
-			if (before !== JSON.stringify([...next])) this._refreshHero();
+			if (before !== JSON.stringify([...next])) {
+				for (const [slug, app] of next) {
+					const cached = this._containersApps.apps?.find((item) => item.slug === slug);
+					if (cached) cached.state = app.state;
+				}
+				this._updateMonitoredAppRows();
+				this._refreshHero();
+			}
 		} catch (error) {
 			console.debug("[ha-server-health-card] Monitored Apps check unavailable", error);
 		} finally { this._monitoredAppsLoading = false; }
+	}
+
+	_updateMonitoredAppRows() {
+		const section = this.shadowRoot?.querySelector('[data-section-id="containers-apps"]');
+		if (!section) return;
+		for (const row of section.querySelectorAll('.containers-group[data-container-group="apps"] .container-row[data-app-slug]')) {
+			const app = this._monitoredAppStates?.get(row.dataset.appSlug);
+			if (!app) continue;
+			const running = app.state === "started";
+			row.classList.toggle("running", running);
+			row.classList.toggle("stopped", !running);
+			const status = row.querySelector(".container-status");
+			if (status) {
+				const label = running ? this._t("labels.running") : this._t("labels.stopped");
+				const icon = status.querySelector("ha-icon");
+				if (icon) icon.setAttribute("icon", running ? "mdi:play" : "mdi:stop");
+				if (status.lastChild?.nodeType === 3 && status.lastChild.textContent !== label) status.lastChild.textContent = label;
+			}
+		}
+		const systems = this._containersApps.systems || [];
+		const apps = this._containersApps.apps || [];
+		const runningSystems = systems.filter((item) => this._systemContainerStatus(item) === "running").length;
+		const runningApps = apps.filter((item) => (this._monitoredAppStates?.get(item.slug)?.state ?? item.state) === "started").length;
+		const count = this._t("labels.runningCount").replace("{running}", runningSystems + runningApps).replace("{total}", systems.length + apps.length);
+		const summary = section.querySelector(".containers-summary");
+		if (summary && summary.textContent !== count) summary.textContent = count;
+		const appCount = section.querySelector('.containers-group[data-container-group="apps"] .containers-group-head span');
+		if (appCount) appCount.textContent = `${runningApps}/${apps.length}`;
 	}
 
 	_startMonitoredAppsRefresh() {
@@ -1498,7 +1533,7 @@ class HaServerHealthCard extends HTMLElement {
 	_renderContainerRow(item, app=false) {
 		const info = app ? item : item.info || {};
 		const systemStatus = app ? null : this._systemContainerStatus(item);
-		const running = app ? item.state === "started" : systemStatus === "running";
+		const running = app ? (this._monitoredAppStates?.get(item.slug)?.state ?? item.state) === "started" : systemStatus === "running";
 		const stopped = app ? item.state !== "started" : systemStatus === "stopped";
 		const status = running
 			? this._t("labels.running")
@@ -1527,14 +1562,14 @@ class HaServerHealthCard extends HTMLElement {
 		const updateVersion = String(updateEntity?.attributes?.latest_version || "").trim();
 		const updateLabel = updateVersion ? `${this._t("labels.updateAvailable")}: ${updateVersion}` : this._t("labels.updateAvailable");
 		const diagnostics = this._containerDiagnostics(item);
-		const appStopped = app && item.state === "stopped";
+		const appStopped = app && (this._monitoredAppStates?.get(item.slug)?.state ?? item.state) === "stopped";
 		const diagnosticTitle = this._t(appStopped ? "diagnostic.stoppedTitle" : "diagnostic.title");
 		const diagnosticLines = appStopped && diagnostics.length ? [this._t("diagnostic.stoppedMessage")] : diagnostics;
 		const diagnosticHelp = !appStopped && app && diagnostics.some((line) => line.includes(this._t("diagnostic.disabled")))
 			? `<small>${this._escape(this._t("diagnostic.help").replace("{app}", item.name))}</small>` : "";
 		const diagnosticMarkup = diagnosticLines.length ? `<span class="container-diagnostic-wrap"><button type="button" class="container-diagnostic-toggle" data-container-diagnostic aria-expanded="false" aria-label="${this._escape(diagnosticTitle)}"><ha-icon icon="mdi:information-outline"></ha-icon></button><span class="container-diagnostic-popup" role="tooltip"><b>${this._escape(diagnosticTitle)}</b>${diagnosticLines.map((line) => `<span>${this._escape(line)}</span>`).join("")}${diagnosticHelp}</span></span>` : "";
 		const updateBadge = updateAvailable ? `<span class="container-update-badge" title="${this._escape(updateLabel)}" aria-label="${this._escape(updateLabel)}"><ha-icon icon="mdi:arrow-up-bold-circle-outline"></ha-icon>${updateVersion ? `<span>${this._escape(updateVersion)}</span>` : ""}</span>` : "";
-		return `<div class="container-row ${running ? "running" : "stopped"} ${healthLevel}${appSlug ? " is-clickable" : ""}"${navigation}><div class="container-icon"${iconStyle}>${visual}</div><div class="container-main"><div class="container-name-line"><strong>${this._escape(item.name)}</strong>${updateBadge}</div><small>${this._escape(subtitle)}</small></div><small class="container-status"><ha-icon icon="${statusIcon}"></ha-icon>${this._escape(status)}</small><div class="container-stats"><strong>${this._escape(this._containerStatsText(item))}</strong>${diagnosticMarkup}</div></div>`;
+		return `<div class="container-row ${running ? "running" : "stopped"} ${healthLevel}${appSlug ? " is-clickable" : ""}"${appSlug ? ` data-app-slug="${this._escape(appSlug)}"` : ""}${navigation}><div class="container-icon"${iconStyle}>${visual}</div><div class="container-main"><div class="container-name-line"><strong>${this._escape(item.name)}</strong>${updateBadge}</div><small>${this._escape(subtitle)}</small></div><small class="container-status"><ha-icon icon="${statusIcon}"></ha-icon>${this._escape(status)}</small><div class="container-stats"><strong>${this._escape(this._containerStatsText(item))}</strong>${diagnosticMarkup}</div></div>`;
 	}
 
 	_renderContainersApps() {
@@ -1542,7 +1577,7 @@ class HaServerHealthCard extends HTMLElement {
 		const systems = this._containersApps.systems || [];
 		const apps = this._containersApps.apps || [];
 		const runningSystems = systems.filter((item) => this._systemContainerStatus(item) === "running").length;
-		const runningApps = apps.filter((item) => item.state === "started").length;
+		const runningApps = apps.filter((item) => (this._monitoredAppStates?.get(item.slug)?.state ?? item.state) === "started").length;
 		const total = systems.length + apps.length;
 		const running = runningSystems + runningApps;
 		const count = this._t("labels.runningCount").replace("{running}", running).replace("{total}", total);
