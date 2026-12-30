@@ -613,6 +613,10 @@ class HaServerHealthCard extends HTMLElement {
 		this._backupSizeHistory = { key: "", loading: false, loadedAt: 0, previous: null, delta: null, percent: null };
 		this._backupManager = { loading: false, loadedAt: 0, backups: [], agents: [], error: null };
 		this._backupDetailsOpen = false;
+		this._uploadingBackupAgents = new Set();
+		this._backupUploadConnection = null;
+		this._unsubscribeBackupUploads = null;
+		this._backupUploadSubscriptionToken = 0;
 		this._recorderInfo = { loading: false, loadedAt: 0, data: null };
 		this._databaseHistory7d = { key: "", loading: false, loadedAt: 0, points: [] };
 		this._containersApps = { loading: false, loadedAt: 0, systems: [], apps: [] };
@@ -655,6 +659,10 @@ class HaServerHealthCard extends HTMLElement {
 		const previousLocaleSignature = this._localeSignature;
 		const previousTranslationLanguage = this._translationLanguage;
 		this._hass = hass;
+		this._syncBackupUploadSubscription();
+		if (this._uploadingBackupAgents.size && this._state(this._entities.backupEvent)?.attributes?.event_type !== "in_progress") {
+			this._uploadingBackupAgents.clear();
+		}
 		this._syncLanguage();
 		this.classList.toggle("dark-mode", Boolean(hass?.themes?.darkMode));
 		this._localeSignature = this._localePreferencesSignature();
@@ -1573,6 +1581,59 @@ class HaServerHealthCard extends HTMLElement {
 		return `${sign}${this._formatBytes(Math.abs(growth.deltaBytes))}${percent ? ` · ${percent}` : ""}`;
 	}
 
+	_stopBackupUploadSubscription() {
+		this._backupUploadSubscriptionToken++;
+		this._unsubscribeBackupUploads?.();
+		this._unsubscribeBackupUploads = null;
+		this._backupUploadConnection = null;
+		this._uploadingBackupAgents.clear();
+	}
+
+	_syncBackupUploadSubscription() {
+		const connection = this._hass?.user?.is_admin === true ? this._hass?.connection : null;
+		if (connection === this._backupUploadConnection) return;
+		this._stopBackupUploadSubscription();
+		if (!this.isConnected || !connection?.subscribeMessage) return;
+		this._backupUploadConnection = connection;
+		const token = this._backupUploadSubscriptionToken;
+		Promise.resolve().then(() => connection.subscribeMessage(
+			(event) => {
+				if (token !== this._backupUploadSubscriptionToken) return;
+				this._handleBackupUploadEvent(event);
+			},
+			{ type: "backup/subscribe_events" }
+		)).then((unsubscribe) => {
+			if (token !== this._backupUploadSubscriptionToken) unsubscribe?.();
+			else this._unsubscribeBackupUploads = unsubscribe;
+		}).catch(() => {
+			if (token === this._backupUploadSubscriptionToken) this._backupUploadConnection = null;
+		});
+	}
+
+	_handleBackupUploadEvent(event) {
+		if (!event || typeof event !== "object") return;
+		if (event.manager_state !== "create_backup") {
+			if (this._uploadingBackupAgents.size) {
+				this._uploadingBackupAgents.clear();
+				this._refreshDynamicContent(["backups"]);
+			}
+			this._backupManager.loadedAt = 0;
+			this._loadBackupManager();
+			return;
+		}
+		const id = event.agent_id;
+		if (typeof id !== "string" || !id || id === "hassio.local") return;
+		if (!Number.isFinite(event.uploaded_bytes) || !Number.isFinite(event.total_bytes)) return;
+		if (!this._uploadingBackupAgents.has(id)) {
+			this._uploadingBackupAgents.add(id);
+			this._refreshDynamicContent(["backups"]);
+		}
+	}
+
+	_isBackupAgentUploading(id) {
+		return id !== "hassio.local" && this._uploadingBackupAgents.has(id);
+	}
+
 	async _loadBackupManager() {
 		if (!this._hass?.callWS || this._backupManager.loading) return;
 		if (this._hass?.user?.is_admin !== true) {
@@ -1936,7 +1997,7 @@ class HaServerHealthCard extends HTMLElement {
 		if (id === "containers-apps") return JSON.stringify([this._containersApps.loadedAt,this._containerRecorderMetrics.loadedAt,...this._availableUpdates().map((state) => this._stateSignature(state.entity_id))]);
 		if (id === "storage") return JSON.stringify(Object.values(this._hass?.states || {}).filter((state) => /disk|swap/.test(state.entity_id)).map((state) => [state.entity_id, state.state, state.last_updated]));
 		if (id === "updates") return JSON.stringify([this._coreUpdateEntity(), ...this._availableUpdates().map((state) => this._stateSignature(state.entity_id))]);
-		if (id === "backups") return JSON.stringify([this._stateSignature(e.backupStatus), this._state(e.backupEvent)?.attributes?.event_type, this._state(e.backupEvent)?.attributes?.backup_stage, this._stateSignature(e.lastBackupSize), this._stateSignature(e.lastBackup), this._stateSignature(e.nextBackup), this._localePreferencesSignature(), this._backupManager.loadedAt]);
+		if (id === "backups") return JSON.stringify([this._stateSignature(e.backupStatus), this._state(e.backupEvent)?.attributes?.event_type, this._state(e.backupEvent)?.attributes?.backup_stage, this._stateSignature(e.lastBackupSize), this._stateSignature(e.lastBackup), this._stateSignature(e.nextBackup), this._localePreferencesSignature(), this._backupManager.loadedAt, [...this._uploadingBackupAgents].join("|")]);
 		return "";
 	}
 
@@ -3004,8 +3065,10 @@ class HaServerHealthCard extends HTMLElement {
 			const count = this._tp("labels.backupCount", agent.count);
 			const latest = this._t("labels.backupLatest").replace("{date}", date);
 			const size = Number.isFinite(agent.size) ? this._formatBytes(agent.size) : this._t("common.notAvailable");
-			const statusClass = agent.status;
-			const status = agent.status === "failed" ? this._t("labels.backupFailed") : agent.status === "ok" ? this._t("labels.backupOk") : this._t("common.unknown");
+			const uploading = this._isBackupAgentUploading(agent.id);
+			const inProgress = this._stateValue(this._entities.backupStatus, "") === "create_backup";
+			const statusClass = uploading ? "uploading" : inProgress ? "in-progress" : agent.status;
+			const status = uploading ? this._t("labels.backupUploading") : inProgress ? this._t("labels.backupInProgress") : agent.status === "failed" ? this._t("labels.backupFailed") : agent.status === "ok" ? this._t("labels.backupOk") : this._t("common.unknown");
 			const icon = agent.id === "hassio.local" ? "mdi:harddisk" : "mdi:cloud-check-outline";
 			return `<div class="backup-agent ${statusClass} is-clickable" data-navigate="/config/backup/settings" role="button" tabindex="0"><ha-icon icon="${icon}"></ha-icon><div class="backup-agent-main"><strong>${this._escape(agent.name)}</strong><small>${this._escape(count)} · ${this._escape(latest)}</small></div><div class="backup-agent-side"><span>${this._escape(size)}</span><b class="backup-result-pill ${statusClass}">${this._escape(status)}</b></div></div>`;
 		}).join("");
@@ -3352,6 +3415,7 @@ class HaServerHealthCard extends HTMLElement {
 
 	connectedCallback() {
 		this._syncLanguage();
+		this._syncBackupUploadSubscription();
 		this._startContainersAppsRefresh();
 		if (this._diagnosticEventsController === null && this.shadowRoot.querySelector("ha-card")) {
 			this._bindContainerDiagnostics();
@@ -3359,6 +3423,7 @@ class HaServerHealthCard extends HTMLElement {
 	}
 
 	disconnectedCallback() {
+		this._stopBackupUploadSubscription();
 		if (typeof this._unsubscribeCollapsed === "function") this._unsubscribeCollapsed();
 		this._unsubscribeCollapsed = null;
 		if (this._containersAppsRefreshTimer) clearInterval(this._containersAppsRefreshTimer);
