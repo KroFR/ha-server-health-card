@@ -80,6 +80,7 @@ All numeric Health options accept zero or positive values. Percentage thresholds
 | `health_check_core_update` | boolean | `true` | — | Adds a Warning issue when a Home Assistant Core update is available. |
 | `health_check_os_update` | boolean | `true` | — | Adds a Warning issue when a Home Assistant OS update is available. |
 | `health_check_backup` | boolean | `true` | — | Adds a Warning issue when the latest backup status indicates a failure. |
+| `health_monitored_apps` | list | `[]` | App slugs | Optional Supervisor Apps to monitor. A selected App in `stopped` or `error` state adds a global Warning issue. Other Apps are not monitored. |
 
 Unavailable-entity thresholds support two modes:
 
