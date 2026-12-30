@@ -90,3 +90,21 @@ The card waits for registry counts before evaluating unavailable entities. This 
 - Each wildcard pattern is limited to 128 characters, with a maximum of 100 patterns per card.
 - The `filtered` indicator counts only excluded entities that are currently `unavailable`.
 - The indicator remains hidden when no currently unavailable entity is filtered.
+
+### A monitored App shows a warning but Containers & Apps still says Running
+
+- Check that the App is selected in **Health Analysis → Additional checks → Monitor selected Apps**.
+- Allow up to 30 seconds for the selected-App status check.
+- Verify the App state in **Settings > System > Apps** and ensure the current user has Supervisor access.
+- If the mismatch persists, reload the dashboard and check for Supervisor API errors in the browser console.
+
+### Backup sizes differ between the summary and Backup Locations
+
+The summary's **Last backup size** comes from the Home Assistant last successful automatic backup sensor. Backup Locations shows sizes of backups currently present in each destination. If you delete the newest backup, the sensor may still show its historical size while the inventory shows an older remaining backup. This is expected and does not by itself indicate a failed backup.
+
+### Upload percentage is not displayed
+
+- The percentage appears only during a remote agent upload, not during backup creation.
+- Local storage remains **In progress** and never shows a remote upload percentage.
+- Verify that Backup Manager emits agent progress events and that the dashboard remains connected while the transfer runs.
+
