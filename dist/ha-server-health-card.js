@@ -258,10 +258,12 @@ const TRANSLATIONS = { en: {
     		"nextBackupEntity": "Next backup entity"
     	}
     } };
+
 /* ---------------------------------------------------------------------- */
 /* Shared utilities                                                       */
 /* ---------------------------------------------------------------------- */
-// The manifest is the authoritative list of available language files.
+
+// English is always available; other dictionaries are loaded on demand.
 let supportedLanguages = { en: TRANSLATIONS.en.meta.name };
 let manifestRequest = null;
 const loadedTranslations = new Map([["en", TRANSLATIONS.en]]);
