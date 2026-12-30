@@ -1,5 +1,7 @@
 # ⚙️ Configuration reference
 
+[← Back to README](../README.md) · [Installation](./installation.md) · [Configuration](./configuration.md) · [Integrations](./integrations.md) · [Features](./features.md) · [Troubleshooting](./troubleshooting.md) · [Translations](./translations.md)
+
 ## Configuration
 
 The visual editor covers the main settings. Every option below can also be configured directly in YAML.
