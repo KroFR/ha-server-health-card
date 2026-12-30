@@ -741,7 +741,7 @@ class HaServerHealthCard extends HTMLElement {
 			"cpu", "memory", "disk", "database", "uptime", "ipv4",
 			"coreCpu", "coreMemory", "coreUptime", "networkIn", "networkOut",
 			"haCoreUpdate", "supervisorUpdate", "haOsUpdate", "coreUpdate",
-			"backupStatus", "lastBackup", "nextBackup", "lastBackupSize",
+			"backupStatus", "backupEvent", "lastBackup", "nextBackup", "lastBackupSize",
 		];
 		if (!this._hasSupervisor()) discovered.coreUpdate = discoverDockerVersionUpdate(this._hass, this._entityRegistry);
 		return Object.fromEntries(keys.map((key) => {
@@ -779,6 +779,7 @@ class HaServerHealthCard extends HTMLElement {
 		const registrySource = this._entityRegistry.length ? this._entityRegistry : this._hass?.entities;
 		if (this._discoveryRegistry === registrySource && this._discoveryResult && (this._entityRegistry.length || this._discoveryStates === states)) return this._discoveryResult;
 		const result = { networks: {}, disks: {} };
+		const backupEvents = [];
 		const devicesById = new Map(this._deviceRegistry.map((device) => [device.id, device]));
 		const scalarKeys = {
 			processor_use: "cpu", memory_use_percent: "memory", last_boot: "uptime", uptime: "uptime",
@@ -819,6 +820,7 @@ class HaServerHealthCard extends HTMLElement {
 				if (isDataSize && isDatabase) result.database ??= entry.entity_id;
 			}
 			if (entry.platform === "backup") {
+				if (entry.entity_id.startsWith("event.") && ["completed", "failed", "in_progress"].every((type) => state.attributes?.event_types?.includes(type))) backupEvents.push(entry.entity_id);
 				if (key === "backup_manager_state") result.backupStatus ??= entry.entity_id;
 				if (key === "last_successful_automatic_backup") result.lastBackup ??= entry.entity_id;
 				if (key === "next_scheduled_automatic_backup") result.nextBackup ??= entry.entity_id;
@@ -828,6 +830,7 @@ class HaServerHealthCard extends HTMLElement {
 				if (isBackupSize && (key === "last_successful_automatic_backup_size" || isBackupDevice)) result.lastBackupSize ??= entry.entity_id;
 			}
 		}
+		if (backupEvents.length === 1) result.backupEvent = backupEvents[0];
 		const physical = Object.keys(result.networks).filter((name) => networkInterfaceType(name) !== "virtual");
 		const selectedInterface = physical.find((name) => result.networks[name].networkIn || result.networks[name].networkOut)
 			|| Object.keys(result.networks).find((name) => result.networks[name].networkIn || result.networks[name].networkOut);
@@ -1927,7 +1930,7 @@ class HaServerHealthCard extends HTMLElement {
 		if (id === "containers-apps") return JSON.stringify([this._containersApps.loadedAt,this._containerRecorderMetrics.loadedAt,...this._availableUpdates().map((state) => this._stateSignature(state.entity_id))]);
 		if (id === "storage") return JSON.stringify(Object.values(this._hass?.states || {}).filter((state) => /disk|swap/.test(state.entity_id)).map((state) => [state.entity_id, state.state, state.last_updated]));
 		if (id === "updates") return JSON.stringify([this._coreUpdateEntity(), ...this._availableUpdates().map((state) => this._stateSignature(state.entity_id))]);
-		if (id === "backups") return JSON.stringify([this._stateSignature(e.backupStatus), this._stateSignature(e.lastBackupSize), this._stateSignature(e.lastBackup), this._stateSignature(e.nextBackup), this._localePreferencesSignature(), this._backupManager.loadedAt]);
+		if (id === "backups") return JSON.stringify([this._stateSignature(e.backupStatus), this._state(e.backupEvent)?.attributes?.event_type, this._stateSignature(e.lastBackupSize), this._stateSignature(e.lastBackup), this._stateSignature(e.nextBackup), this._localePreferencesSignature(), this._backupManager.loadedAt]);
 		return "";
 	}
 
@@ -2071,12 +2074,13 @@ class HaServerHealthCard extends HTMLElement {
 			return `<span class="section-summary" data-section-summary="${id}">${diskItems}${lifetimeItem}</span>`;
 		}
 		if (id === "backups") {
-			const backup = this._backupHealth();
 			const backupSizeBytes = this._dataSizeToBytes(this._state(this._entities.lastBackupSize));
 			const size = Number.isFinite(backupSizeBytes) ? this._formatBytes(backupSizeBytes) : this._t("common.notAvailable");
 			const inProgress = String(this._stateValue(this._entities.backupStatus, "") || "").trim().toLowerCase() === "create_backup";
-			const statusClass = inProgress ? "in-progress" : backup.failed ? "failed" : backup.known ? "ok" : "unknown";
-			const statusLabel = inProgress ? this._t("labels.backupInProgress") : backup.failed ? this._t("labels.backupFailed") : backup.known ? this._t("labels.backupOk") : this._t("common.unknown");
+			const eventType = this._state(this._entities.backupEvent)?.attributes?.event_type;
+			const status = inProgress || eventType === "in_progress" ? "in-progress" : eventType === "completed" ? "ok" : eventType === "failed" ? "failed" : "unknown";
+			const statusClass = status;
+			const statusLabel = this._t(status === "in-progress" ? "labels.backupInProgress" : status === "ok" ? "labels.backupOk" : status === "failed" ? "labels.backupFailed" : "common.unknown");
 			const sizeLevel = this._metricHealthLevel("backupSize");
 			return `<span class="section-summary backup-section-summary" data-section-summary="${id}"><span class="backup-summary-size ${sizeLevel}">${this._escape(size)}</span><span class="backup-result-pill ${statusClass}">${statusLabel}</span></span>`;
 		}
