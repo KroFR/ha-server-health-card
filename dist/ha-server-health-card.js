@@ -614,6 +614,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._backupManager = { loading: false, loadedAt: 0, backups: [], agents: [], error: null };
 		this._backupDetailsOpen = false;
 		this._uploadingBackupAgents = new Set();
+		this._backupUploadProgress = new Map();
 		this._backupUploadConnection = null;
 		this._unsubscribeBackupUploads = null;
 		this._backupUploadSubscriptionToken = 0;
@@ -662,6 +663,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._syncBackupUploadSubscription();
 		if (this._uploadingBackupAgents.size && this._state(this._entities.backupEvent)?.attributes?.event_type !== "in_progress") {
 			this._uploadingBackupAgents.clear();
+			this._backupUploadProgress.clear();
 		}
 		this._syncLanguage();
 		this.classList.toggle("dark-mode", Boolean(hass?.themes?.darkMode));
@@ -1587,6 +1589,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._unsubscribeBackupUploads = null;
 		this._backupUploadConnection = null;
 		this._uploadingBackupAgents.clear();
+		this._backupUploadProgress.clear();
 	}
 
 	_syncBackupUploadSubscription() {
@@ -1613,6 +1616,7 @@ class HaServerHealthCard extends HTMLElement {
 	_handleBackupUploadEvent(event) {
 		if (!event || typeof event !== "object") return;
 		if (event.manager_state !== "create_backup") {
+			this._backupUploadProgress.clear();
 			if (this._uploadingBackupAgents.size) {
 				this._uploadingBackupAgents.clear();
 				this._refreshDynamicContent(["backups"]);
@@ -1624,9 +1628,33 @@ class HaServerHealthCard extends HTMLElement {
 		const id = event.agent_id;
 		if (typeof id !== "string" || !id || id === "hassio.local") return;
 		if (!Number.isFinite(event.uploaded_bytes) || !Number.isFinite(event.total_bytes)) return;
+		const percent = event.total_bytes > 0 && event.uploaded_bytes >= 0
+			? Math.round(Math.min(100, event.uploaded_bytes / event.total_bytes * 100)) : null;
+		const previous = this._backupUploadProgress.get(id);
+		if (percent === null) this._backupUploadProgress.delete(id);
+		else this._backupUploadProgress.set(id, percent);
 		if (!this._uploadingBackupAgents.has(id)) {
 			this._uploadingBackupAgents.add(id);
 			this._refreshDynamicContent(["backups"]);
+		} else if (previous !== percent) {
+			this._updateBackupUploadChip(id);
+		}
+	}
+
+	_backupUploadingLabel(id) {
+		const percent = this._backupUploadProgress.get(id);
+		return this._t("labels.backupUploading") + (Number.isInteger(percent) ? ` ${percent}%` : "");
+	}
+
+	_updateBackupUploadChip(id) {
+		const rows = this.shadowRoot?.querySelectorAll(".backup-agent[data-backup-agent-id]");
+		if (!rows) return;
+		for (const row of rows) {
+			if (row.dataset.backupAgentId !== id) continue;
+			const chip = row.querySelector(".backup-result-pill.uploading");
+			const label = this._backupUploadingLabel(id);
+			if (chip && chip.textContent !== label) chip.textContent = label;
+			break;
 		}
 	}
 
@@ -3068,9 +3096,9 @@ class HaServerHealthCard extends HTMLElement {
 			const uploading = this._isBackupAgentUploading(agent.id);
 			const inProgress = this._stateValue(this._entities.backupStatus, "") === "create_backup";
 			const statusClass = uploading ? "uploading" : inProgress ? "in-progress" : agent.status;
-			const status = uploading ? this._t("labels.backupUploading") : inProgress ? this._t("labels.backupInProgress") : agent.status === "failed" ? this._t("labels.backupFailed") : agent.status === "ok" ? this._t("labels.backupOk") : this._t("common.unknown");
+			const status = uploading ? this._backupUploadingLabel(agent.id) : inProgress ? this._t("labels.backupInProgress") : agent.status === "failed" ? this._t("labels.backupFailed") : agent.status === "ok" ? this._t("labels.backupOk") : this._t("common.unknown");
 			const icon = agent.id === "hassio.local" ? "mdi:harddisk" : "mdi:cloud-check-outline";
-			return `<div class="backup-agent ${statusClass} is-clickable" data-navigate="/config/backup/settings" role="button" tabindex="0"><ha-icon icon="${icon}"></ha-icon><div class="backup-agent-main"><strong>${this._escape(agent.name)}</strong><small>${this._escape(count)} · ${this._escape(latest)}</small></div><div class="backup-agent-side"><span>${this._escape(size)}</span><b class="backup-result-pill ${statusClass}">${this._escape(status)}</b></div></div>`;
+			return `<div class="backup-agent ${statusClass} is-clickable" data-backup-agent-id="${this._escape(agent.id)}" data-navigate="/config/backup/settings" role="button" tabindex="0"><ha-icon icon="${icon}"></ha-icon><div class="backup-agent-main"><strong>${this._escape(agent.name)}</strong><small>${this._escape(count)} · ${this._escape(latest)}</small></div><div class="backup-agent-side"><span>${this._escape(size)}</span><b class="backup-result-pill ${statusClass}">${this._escape(status)}</b></div></div>`;
 		}).join("");
 		return `<div class="backup-locations"><div class="instance-group-title">${this._t("labels.backupLocations")}</div><div class="backup-agent-list">${rows}</div></div>`;
 	}
