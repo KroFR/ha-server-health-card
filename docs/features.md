@@ -1,5 +1,7 @@
 # ✨ Features and sections
 
+[← Back to README](../README.md) · [Installation](./installation.md) · [Configuration](./configuration.md) · [Integrations](./integrations.md) · [Features](./features.md) · [Troubleshooting](./troubleshooting.md) · [Translations](./translations.md)
+
 ## ❤️ Health analysis
 
 The global Health bar summarizes the current server state:
