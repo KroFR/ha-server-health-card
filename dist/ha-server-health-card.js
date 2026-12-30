@@ -3478,8 +3478,8 @@ class HaServerHealthCard extends HTMLElement {
 			.backup-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 			.backup-locations { margin-top:9px; padding:9px 10px 4px; border:1px solid var(--divider-color); border-radius:10px; background:var(--ha-server-tile-background); }
 			.backup-agent-list { display:grid; }
-			.backup-agent { display:grid; grid-template-columns:22px minmax(0,1fr) auto; align-items:center; gap:8px; min-width:0; padding:8px 0; border-bottom:1px solid var(--divider-color); } .backup-agent.is-clickable { cursor:pointer; } .backup-agent.is-clickable:hover,.backup-agent.is-clickable:focus-visible { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .backup-agent.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:-1px; }
-			.backup-agent:last-child { border-bottom:0; }
+			.backup-agent { display:grid; grid-template-columns:22px minmax(0,1fr) auto; align-items:center; gap:8px; min-width:0; margin-inline:-10px; padding:8px 10px; border-bottom:1px solid var(--divider-color); } .backup-agent.is-clickable { cursor:pointer; } .backup-agent.is-clickable:hover,.backup-agent.is-clickable:focus-visible { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .backup-agent.is-clickable:focus-visible { outline:1px solid var(--primary-color); outline-offset:-1px; }
+			.backup-agent:last-child { border-bottom:0; margin-bottom: -4px; padding-bottom: 12px; }
 			.backup-agent > ha-icon { color:var(--primary-color); --mdc-icon-size:20px; }
 			.backup-agent.failed > ha-icon { color:var(--red); }
 			.backup-agent-main { min-width:0; }
