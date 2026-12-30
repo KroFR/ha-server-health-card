@@ -573,6 +573,7 @@ const DEFAULT_CONFIG = {
 	health_check_core_update: true,
 	health_check_os_update: true,
 	health_check_backup: true,
+	health_monitored_apps: [],
 };
 
 /* ---------------------------------------------------------------------- */
@@ -1213,6 +1214,32 @@ class HaServerHealthCard extends HTMLElement {
 			["multicast", "Multicast", "mdi:access-point-network", "#f59b23"],
 			["observer", "Observer", "mdi:eye-outline", "#039be5"],
 		];
+	}
+
+	async _pollMonitoredApps() {
+		const selected = this._config?.health_monitored_apps;
+		if (!this.isConnected || !Array.isArray(selected) || !selected.length || !this._hass?.callWS || this._monitoredAppsLoading) return;
+		this._monitoredAppsLoading = true;
+		try {
+			const response = await this._hass.callWS({ type: "supervisor/api", endpoint: "/addons", method: "get" });
+			if (!this.isConnected) return;
+			const addons = response?.data?.addons ?? response?.addons ?? response?.data ?? response;
+			if (!Array.isArray(addons)) return;
+			const next = new Map(addons.filter((app) => selected.includes(app.slug)).map((app) => [app.slug, { name: app.name || app.slug, state: app.state }]));
+			const before = JSON.stringify([...this._monitoredAppStates || []]);
+			this._monitoredAppStates = next;
+			if (before !== JSON.stringify([...next])) this._refreshHero();
+		} catch (error) {
+			console.debug("[ha-server-health-card] Monitored Apps check unavailable", error);
+		} finally { this._monitoredAppsLoading = false; }
+	}
+
+	_startMonitoredAppsRefresh() {
+		if (this._monitoredAppsTimer) clearInterval(this._monitoredAppsTimer);
+		this._monitoredAppsTimer = null;
+		if (!this.isConnected || !this._config?.health_monitored_apps?.length) return;
+		this._pollMonitoredApps();
+		this._monitoredAppsTimer = setInterval(() => this._pollMonitoredApps(), 30000);
 	}
 
 	_startContainersAppsRefresh() {
@@ -1913,6 +1940,12 @@ class HaServerHealthCard extends HTMLElement {
 			for (const name of failedBackupAgents) issues.push({ metric: `backup:${name}`, section: "backups", level: "warning", label: name, value: this._t("labels.backupFailed") });
 		} else if (this._config?.health_check_backup !== false && backup.failed) {
 			issues.push({ metric: "backup", section: "backups", level: "warning", label: this._t("labels.backupStatus"), value: this._t("labels.backupFailed") });
+		}
+		for (const slug of this._config?.health_monitored_apps || []) {
+			const app = this._monitoredAppStates?.get(slug);
+			if (app && ["stopped", "error"].includes(app.state)) {
+				issues.push({ metric: `app:${slug}`, section: "containers-apps", level: "warning", label: app.name, value: app.state === "stopped" ? "Stopped" : "Error" });
+			}
 		}
 		return issues;
 	}
@@ -3445,6 +3478,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._syncLanguage();
 		this._syncBackupUploadSubscription();
 		this._startContainersAppsRefresh();
+		this._startMonitoredAppsRefresh();
 		if (this._diagnosticEventsController === null && this.shadowRoot.querySelector("ha-card")) {
 			this._bindContainerDiagnostics();
 		}
@@ -3456,6 +3490,8 @@ class HaServerHealthCard extends HTMLElement {
 		this._unsubscribeCollapsed = null;
 		if (this._containersAppsRefreshTimer) clearInterval(this._containersAppsRefreshTimer);
 		this._containersAppsRefreshTimer = null;
+		if (this._monitoredAppsTimer) clearInterval(this._monitoredAppsTimer);
+		this._monitoredAppsTimer = null;
 		if (this._closeDiagnosticPortal) {
 			window.removeEventListener("scroll", this._closeDiagnosticPortal, true);
 			window.removeEventListener("resize", this._closeDiagnosticPortal);
@@ -3645,6 +3681,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this._hass = hass;
 		this._syncLanguage();
 		this._loadOverrideDiscovery();
+		this._loadMonitoredAppsOptions();
 		if (!this._rendered && this._config) {
 			this._render();
 			this._rendered = true;
@@ -3825,7 +3862,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		<div class="health-metric-label">${this._t("labels.database")}</div>${this._numberField("health_database_variation_warning","",{suffix:"%",maximum:10000,step:0.1})}${this._numberField("health_database_variation_critical","",{suffix:"%",maximum:10000,step:0.1})}
 		<div class="health-metric-label">${this._t("labels.backupSizeHealth")}</div>${this._numberField("health_backup_variation_warning","",{suffix:"%",maximum:10000,step:0.1})}${this._numberField("health_backup_variation_critical","",{suffix:"%",maximum:10000,step:0.1})}
 		</div></div>
-		<div class="health-checks"><div class="health-checks-title">${this._t("editor.platformChecks")}</div>${this._switchRow("health_check_core_update",this._t("editor.checkHaCoreUpdate"))}${this._switchRow("health_check_os_update",this._t("editor.checkHaOsUpdate"))}${this._switchRow("health_check_backup",this._t("editor.checkBackupFailure"))}</div>
+		<div class="health-checks"><div class="health-checks-title">${this._t("editor.platformChecks")}</div>${this._switchRow("health_check_core_update",this._t("editor.checkHaCoreUpdate"))}${this._switchRow("health_check_os_update",this._t("editor.checkHaOsUpdate"))}${this._switchRow("health_check_backup",this._t("editor.checkBackupFailure"))}<div class="exclusion-subsection"><div class="exclusion-subsection-title">Monitor selected Apps</div><ha-selector data-config="health_monitored_apps"></ha-selector></div></div>
 		</div></div></details>${this._renderEntityOverrides()}</div>`;
 		this._initializeSelectors();
 		this._initializeInputs();
@@ -3872,7 +3909,9 @@ class HaServerHealthCardEditor extends HTMLElement {
 		this.querySelectorAll("ha-selector[data-config]").forEach((selector) => {
 			selector.hass = this._hass;
 			const key = selector.dataset.config;
-			if (key === "health_unavailable_excluded_entities") selector.selector = { entity: { multiple: true } };
+			if (key === "health_monitored_apps") {
+				selector.selector = { select: { multiple: true, mode: "dropdown", options: (this._monitoredAppsOptions || []).map((app) => ({ value: app.slug, label: app.name || app.slug })) } };
+			} else if (key === "health_unavailable_excluded_entities") selector.selector = { entity: { multiple: true } };
 			else if (key === "health_unavailable_excluded_labels") selector.selector = { label: { multiple: true } };
 			else {
 				const options = key === "health_status_display" ? [
@@ -4230,6 +4269,19 @@ class HaServerHealthCardEditor extends HTMLElement {
 			core_memory_entity: matches[0].metrics.memoryEntity || null,
 		};
 	}
+
+	async _loadMonitoredAppsOptions() {
+		if (!this._hass?.callWS) return;
+		try {
+			const response = await this._hass.callWS({ type: "supervisor/api", endpoint: "/addons", method: "get" });
+			const addons = response?.data?.addons ?? response?.addons ?? response?.data ?? response;
+			if (!Array.isArray(addons)) return;
+			this._monitoredAppsOptions = addons;
+			const selector = this.querySelector('ha-selector[data-config="health_monitored_apps"]');
+			if (selector) selector.selector = { select: { multiple: true, mode: "dropdown", options: addons.map((app) => ({ value: app.slug, label: app.name || app.slug })) } };
+		} catch (error) { console.debug("[ha-server-health-card][editor] Apps unavailable", error); }
+	}
+
 	async _loadOverrideDiscovery() {
 		if (!this._hass?.callWS || this._overrideDiscovery.loading || this._overrideDiscovery.loadedFor === this._hass.connection) return;
 		this._overrideDiscovery.loading = true;
