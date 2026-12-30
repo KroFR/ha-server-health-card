@@ -35,8 +35,8 @@ while (replaceFrom > 0) {
 const existing = source.slice(begin, next);
 const actual = vm.runInNewContext(`${existing}\nTRANSLATIONS.en`, Object.create(null), { timeout: 1000 });
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const indented = JSON.stringify(dictionary, null, '\t').split('\n').map((line, index) => index ? `    ${line}` : line).join('\n');
-const generated = `${marker}\nconst TRANSLATIONS = { en: ${indented} };\n`;
+const indented = JSON.stringify(dictionary, null, '\t').split('\n').slice(1, -1).map(line => `\t\t${line}`).join('\n');
+const generated = `${marker}\nconst TRANSLATIONS = {\n\ten: {\n${indented}\n\t}\n};\n`;
 const canonical = source.slice(replaceFrom, next) === generated;
 if (mode === '--check') {
   if (!equal(actual, dictionary) || markerCount !== 1 || !canonical) {
