@@ -1,5 +1,7 @@
 # 📈 Integrations and data sources
 
+[← Back to README](../README.md) · [Installation](./installation.md) · [Configuration](./configuration.md) · [Integrations](./integrations.md) · [Features](./features.md) · [Troubleshooting](./troubleshooting.md) · [Translations](./translations.md)
+
 - Home Assistant 2025.1 or newer recommended
 - [System Monitor](https://www.home-assistant.io/integrations/systemmonitor/) is recommended for host CPU, memory, disk, uptime, IP address, network, storage, and swap metrics
 - The [Uptime integration](https://www.home-assistant.io/integrations/uptime/) is required only for the Home Assistant Core uptime
