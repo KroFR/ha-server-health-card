@@ -112,6 +112,7 @@
     "backupSize": "Taille de la dernière sauvegarde",
     "backupOk": "Réussie",
     "backupInProgress": "En cours",
+    "backupUploading": "Transfert en cours",
     "backupFailed": "Échec",
     "backupSizeChange": "Variation depuis la sauvegarde précédente : {percent} %",
     "databaseSizeChange": "Variation sur les dernières 24 heures : {percent} %",
