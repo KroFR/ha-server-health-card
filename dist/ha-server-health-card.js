@@ -1939,8 +1939,8 @@ class HaServerHealthCard extends HTMLElement {
 		if (this._config?.health_analysis_enabled === false) return "";
 		if (!Number.isFinite(value)) return "";
 		const threshold = this._healthThresholds()[metric];
-		if (!threshold) return "";
-		if (Number.isFinite(threshold.critical) && value >= threshold.critical) return "critical";
+		if (!threshold || threshold.warning <= 0) return "";
+		if (Number.isFinite(threshold.critical) && threshold.critical > 0 && value >= threshold.critical) return "critical";
 		if (Number.isFinite(threshold.warning)) {
 			const reached = threshold.operator === "greaterThan"
 				? value > threshold.warning
@@ -4427,7 +4427,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		const [warningKey, criticalKey] = pair;
 		const warning = this._effectiveThresholdValue(config, warningKey);
 		const critical = this._effectiveThresholdValue(config, criticalKey);
-		const valid = warning == null || critical == null || warning < critical;
+		const valid = warning == null || critical == null || warning === 0 || critical === 0 || warning < critical;
 		for (const key of pair) this.querySelector(`[data-config="${key}"]`)?.closest(".number-field")?.classList.toggle("invalid", !valid);
 		const criticalField = this.querySelector(`[data-config="${criticalKey}"]`)?.closest(".number-field");
 		if (criticalField) {
