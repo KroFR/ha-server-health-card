@@ -49,7 +49,11 @@ Sections can be reordered in the visual editor. When no user preference exists, 
 
 #### Health analysis
 
-All numeric Health options accept zero or positive values. Percentage thresholds are constrained to `0–100`; database and backup sizes are expressed in decimal megabytes (`MB`).
+- All numeric Health options accept zero or positive values.
+- Percentage thresholds are constrained to `0–100`.
+- Database and backup sizes are expressed in decimal megabytes (`MB`). 
+- Setting a metric’s Warning threshold to `0` disables its monitoring. 
+- Setting Critical to `0` disables only Critical alerts.
 
 | Option | Type | Default | Unit | Description |
 |---|---|---:|---|---|
@@ -79,6 +83,8 @@ All numeric Health options accept zero or positive values. Percentage thresholds
 | `health_unavailable_excluded_labels` | list | `[]` | label IDs | Entities directly assigned any selected Home Assistant label are excluded from unavailable-entity calculations. Device and area labels are not inherited. |
 | `health_updates_warning` | number | `10` | updates | Available-update Warning threshold. |
 | `health_updates_critical` | number | `20` | updates | Available-update Critical threshold. |
+| `health_pending_restarts_warning` | number | `1` | repairs | Warning threshold for confirmed Marketplace restart repairs. |
+| `health_pending_restarts_critical` | number | `5` | repairs | Critical threshold for confirmed Marketplace restart repairs. |
 | `health_check_core_update` | boolean | `true` | — | Adds a Warning issue when a Home Assistant Core update is available. |
 | `health_check_os_update` | boolean | `true` | — | Adds a Warning issue when a Home Assistant OS update is available. |
 | `health_check_backup` | boolean | `true` | — | Adds a Warning issue when the latest backup status indicates a failure. |
