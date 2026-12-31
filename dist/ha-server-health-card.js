@@ -55,8 +55,6 @@ const TRANSLATIONS = {
 				"system": "System",
 				"network": "Network",
 				"storage": "Storage",
-				"instance": "Home Assistant",
-				"health": "Health",
 				"updates": "Updates",
 				"backups": "Backups",
 				"database": "Database",
@@ -100,9 +98,6 @@ const TRANSLATIONS = {
 					"one": "{count} filtered",
 					"other": "{count} filtered"
 				},
-				"repairs": "Repairs",
-				"warnings": "Warnings",
-				"errors": "Errors",
 				"unavailableRatio": "Unavailable entities",
 				"availableUpdates": "Available updates",
 				"haCoreUpdateAvailable": "HA Core update",
@@ -113,9 +108,10 @@ const TRANSLATIONS = {
 				},
 				"update": "Update",
 				"pendingRestart": "Pending restart",
+				"updateBackingUp": "Backing up",
+				"updateInstalling": "Installing",
+				"updateInstallingPercent": "Installing {percent}%",
 				"updateCompleting": "Completing…",
-				"updateUpdating": "Updating",
-				"updateUpdatingPercent": "Updating {percent}%",
 				"details": "Details",
 				"updateTypeMarketplace": "Marketplace",
 				"updateTypeApplication": "Application",
@@ -137,8 +133,6 @@ const TRANSLATIONS = {
 				"databaseSizeChange": "Change over the last 24 hours: {percent}%",
 				"hoursAgo": "{hours} h ago",
 				"inHours": "in {hours} h",
-				"installed": "Installed",
-				"latest": "Latest",
 				"haCore": "HA Core",
 				"supervisor": "Supervisor",
 				"haOs": "HA OS",
@@ -155,7 +149,6 @@ const TRANSLATIONS = {
 					"other": "{count} backups"
 				},
 				"backupLatest": "Latest: {date}",
-				"backupProtected": "Encrypted",
 				"backupDetails": "Backups",
 				"backupAutomatic": "Automatic",
 				"backupAppUpdate": "App update",
@@ -193,16 +186,6 @@ const TRANSLATIONS = {
 				"title": "Card title",
 				"language": "Language",
 				"auto": "Automatic",
-				"showHomeAssistant": "Show Home Assistant",
-				"showSystem": "Show System",
-				"showNetwork": "Show Network",
-				"showStorage": "Show Storage",
-				"showInstance": "Show Home Assistant statistics",
-				"showHealth": "Show Health",
-				"showUpdates": "Show Updates",
-				"showBackups": "Show Backups",
-				"showDatabase": "Show Database",
-				"showContainersApps": "Show Containers & Apps",
 				"general": "General",
 				"cardLayout": "Card layout",
 				"healthAnalysis": "Health analysis",
@@ -636,6 +619,11 @@ class HaServerHealthCard extends HTMLElement {
 		this._backupUploadConnection = null;
 		this._unsubscribeBackupUploads = null;
 		this._backupUploadSubscriptionToken = 0;
+		this._appBackupRequests = new Map();
+		this._appBackupActive = null;
+		this._serviceConnection = null;
+		this._unsubscribeService = null;
+		this._serviceToken = 0;
 		this._recorderInfo = { loading: false, loadedAt: 0, data: null };
 		this._databaseHistory7d = { key: "", loading: false, loadedAt: 0, points: [] };
 		this._containersApps = { loading: false, loadedAt: 0, systems: [], apps: [] };
@@ -680,6 +668,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._hass = hass;
 		this._trackMarketplaceUpdateCompletion();
 		this._syncBackupUploadSubscription();
+		this._syncAppBackupService();
 		this._loadMarketplaceRestartRepairs();
 		if (this._uploadingBackupAgents.size && this._state(this._entities.backupEvent)?.attributes?.event_type !== "in_progress") {
 			this._uploadingBackupAgents.clear();
@@ -1757,6 +1746,59 @@ class HaServerHealthCard extends HTMLElement {
 		return `${sign}${this._formatBytes(Math.abs(growth.deltaBytes))}${percent ? ` · ${percent}` : ""}`;
 	}
 
+	_stopAppBackupService() {
+		this._serviceToken++;
+		this._unsubscribeService?.();
+		this._unsubscribeService = null;
+		this._serviceConnection = null;
+		this._appBackupRequests.clear();
+		this._appBackupActive = null;
+	}
+
+	_syncAppBackupService() {
+		const connection = this._hass?.user?.is_admin === true ? this._hass?.connection : null;
+		if (connection === this._serviceConnection) return;
+		this._stopAppBackupService();
+		if (!this.isConnected || !connection?.subscribeEvents) return;
+		this._serviceConnection = connection;
+		const token = this._serviceToken;
+		Promise.resolve().then(() => connection.subscribeEvents(event => {
+			if (token === this._serviceToken) this._handleAppBackupRequest(event);
+		}, "call_service")).then(unsubscribe => {
+			if (token !== this._serviceToken) unsubscribe?.();
+			else this._unsubscribeService = unsubscribe;
+		}).catch(() => { if (token === this._serviceToken) this._serviceConnection = null; });
+	}
+
+	_handleAppBackupRequest(event) {
+		const data = event?.data;
+		if (data?.domain !== "update" || data.service !== "install" || data.service_data?.backup !== true) return;
+		const ids = data.service_data.entity_id;
+		const id = typeof ids === "string" ? ids : Array.isArray(ids) && ids.length === 1 ? ids[0] : null;
+		if (!this._isValidEntityId(id) || !id.startsWith("update.")) return;
+		const state = this._state(id);
+		if (!state || !this._updateAddonMatch(state)) return;
+		this._appBackupRequests.set(id, Date.now());
+	}
+
+	_handleAppBackupStage(event) {
+		const now = Date.now();
+		for (const [id, time] of this._appBackupRequests) {
+			if (now - time > 90000 || this._state(id)?.attributes?.in_progress === true) this._appBackupRequests.delete(id);
+		}
+		if (event?.manager_state === "create_backup" && event.state === "in_progress") {
+			if (!this._appBackupActive && this._appBackupRequests.size === 1) {
+				this._appBackupActive = this._appBackupRequests.keys().next().value;
+				this._updateUpdateChips();
+			}
+		} else if (this._appBackupActive && (event?.state === "completed" || event?.state === "failed" || event?.manager_state === "idle")) {
+			const id = this._appBackupActive;
+			this._appBackupActive = null;
+			this._appBackupRequests.delete(id);
+			this._updateUpdateChips();
+		}
+	}
+
 	_stopBackupUploadSubscription() {
 		this._backupUploadSubscriptionToken++;
 		this._unsubscribeBackupUploads?.();
@@ -1777,6 +1819,7 @@ class HaServerHealthCard extends HTMLElement {
 			(event) => {
 				if (token !== this._backupUploadSubscriptionToken) return;
 				this._handleBackupUploadEvent(event);
+				this._handleAppBackupStage(event);
 			},
 			{ type: "backup/subscribe_events" }
 		)).then((unsubscribe) => {
@@ -3147,24 +3190,26 @@ class HaServerHealthCard extends HTMLElement {
 	_updateChipLabel(state) {
 		const id = state.entity_id;
 		const active = state.attributes?.in_progress === true;
+		if (!active && this._appBackupActive === id) return this._t("labels.updateBackingUp");
 		if (!active) {
 			this._updateProgressSeen.delete(id);
 			return this._pendingRestartEntityIds().has(id) ? this._t("labels.pendingRestart")
-				: this._recentMarketplaceUpdates.get(id) > Date.now() ? "Completing…" : this._t("labels.update");
+				: this._recentMarketplaceUpdates.get(id) > Date.now() ? this._t("labels.updateCompleting") : this._t("labels.update");
 		}
 		const percent = state.attributes?.update_percentage;
 		if (typeof percent === "number" && Number.isFinite(percent) && percent >= 0) {
 			this._updateProgressSeen.add(id);
-			return `Updating ${Math.min(100, Math.round(percent))}%`;
+			return this._t("labels.updateInstallingPercent").replace("{percent}", String(Math.min(100, Math.round(percent))));
 		}
-		return this._updateProgressSeen.has(id) ? "Completing…" : "Updating";
+		return this._updateProgressSeen.has(id) ? this._t("labels.updateCompleting") : this._t("labels.updateInstalling");
 	}
 
 	_updateChipIcon(label) {
 		if (label === this._t("labels.pendingRestart")) return "mdi:restart-alert";
-		if (label === "Completing…") return "mdi:check-circle-outline";
-		if (/^Updating \d+%$/.test(label)) return "mdi:progress-clock";
-		if (label === "Updating") return "mdi:progress-download";
+		if (label === this._t("labels.updateCompleting")) return "mdi:check-circle-outline";
+		if (label === this._t("labels.updateBackingUp")) return "mdi:backup-restore";
+		if (label.startsWith(this._t("labels.updateInstallingPercent").split("{percent}")[0]) && /\d+/.test(label)) return "mdi:progress-clock";
+		if (label === this._t("labels.updateInstalling")) return "mdi:progress-download";
 		return "mdi:package-down";
 	}
 
@@ -3693,6 +3738,7 @@ class HaServerHealthCard extends HTMLElement {
 	connectedCallback() {
 		this._syncLanguage();
 		this._syncBackupUploadSubscription();
+		this._syncAppBackupService();
 		this._startContainersAppsRefresh();
 		this._startMonitoredAppsRefresh();
 		this._loadMarketplaceRestartRepairs();
@@ -3705,6 +3751,7 @@ class HaServerHealthCard extends HTMLElement {
 
 	disconnectedCallback() {
 		this._stopBackupUploadSubscription();
+		this._stopAppBackupService();
 		if (this._marketplaceRepairsTimer) clearInterval(this._marketplaceRepairsTimer);
 		this._marketplaceRepairsTimer = null;
 		if (this._marketplaceGraceTimer) clearTimeout(this._marketplaceGraceTimer);
@@ -4090,7 +4137,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		<div class="health-metric-label">${this._t("labels.database")}</div>${this._numberField("health_database_variation_warning","",{suffix:"%",maximum:10000,step:0.1})}${this._numberField("health_database_variation_critical","",{suffix:"%",maximum:10000,step:0.1})}
 		<div class="health-metric-label">${this._t("labels.backupSizeHealth")}</div>${this._numberField("health_backup_variation_warning","",{suffix:"%",maximum:10000,step:0.1})}${this._numberField("health_backup_variation_critical","",{suffix:"%",maximum:10000,step:0.1})}
 		</div></div>
-		<div class="health-checks"><div class="health-checks-title">${this._t("editor.platformChecks")}</div>${this._switchRow("health_check_core_update",this._t("editor.checkHaCoreUpdate"))}${this._switchRow("health_check_os_update",this._t("editor.checkHaOsUpdate"))}${this._switchRow("health_check_backup",this._t("editor.checkBackupFailure"))}<div class="exclusion-subsection"><div class="exclusion-subsection-title">Monitor selected Apps</div><ha-selector data-config="health_monitored_apps"></ha-selector></div></div>
+		<div class="health-checks"><div class="health-checks-title">${this._t("editor.platformChecks")}</div>${this._switchRow("health_check_core_update",this._t("editor.checkHaCoreUpdate"))}${this._switchRow("health_check_os_update",this._t("editor.checkHaOsUpdate"))}${this._switchRow("health_check_backup",this._t("editor.checkBackupFailure"))}<div class="exclusion-subsection"><div class="exclusion-subsection-title">${this._t("editor.monitorSelectedApps")}</div><ha-selector data-config="health_monitored_apps"></ha-selector></div></div>
 		</div></div></details>${this._renderEntityOverrides()}</div>`;
 		this._initializeSelectors();
 		this._initializeInputs();
@@ -4387,7 +4434,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 			if (metricLabel?.classList.contains("health-metric-label")) {
 				metricLabel.classList.toggle("is-monitoring-disabled", enabled && warning === 0);
 			}
-			if (thresholdDisabled) field.title = "Disabled because Warning threshold is 0";
+			if (thresholdDisabled) field.title = this._t("editor.criticalThresholdDisabled");
 			else if (field?.classList.contains("is-threshold-disabled") === false) field?.removeAttribute("title");
 		}
 	}
