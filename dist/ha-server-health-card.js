@@ -3193,6 +3193,8 @@ class HaServerHealthCard extends HTMLElement {
 		];
 		const classified = new Map(groups.map(([key]) => [key, []]));
 		const repairsReady = this._marketplaceRepairsConnection === this._hass?.connection && this._marketplaceRepairsLoadedAt > 0;
+		const countersReady = this._registryLoadedFor === this._hass?.connection && this._registryLoadedAt > 0
+			&& (this._hass?.user?.is_admin !== true || repairsReady);
 		const visibleUpdates = updates.filter((state) => repairsReady || this._updateMetadata(state).category !== "marketplace");
 		for (const state of visibleUpdates) {
 			const category = this._updateMetadata(state).category;
@@ -3202,11 +3204,11 @@ class HaServerHealthCard extends HTMLElement {
 			const items = classified.get(key);
 			if (!items?.length) return "";
 			const availableInGroup = items.filter((state) => state.state === "on").length;
-			return `<section class="update-group ${key}"><div class="update-group-head"><strong>${this._escape(label)}</strong>${availableInGroup ? `<span>${availableInGroup}</span>` : ""}</div><div class="update-group-list">${items.map((state) => this._renderUpdateRow(state)).join("")}</div></section>`;
+			return `<section class="update-group ${key}"><div class="update-group-head"><strong>${this._escape(label)}</strong>${countersReady && availableInGroup ? `<span>${availableInGroup}</span>` : ""}</div><div class="update-group-list">${items.map((state) => this._renderUpdateRow(state)).join("")}</div></section>`;
 		}).join("") : repairsReady ? `<div class="empty"><ha-icon icon="mdi:check-circle"></ha-icon>${this._t("card.updatesUpToDate")}</div>` : "";
 		const availableCount = visibleUpdates.filter((state) => state.state === "on").length;
 		const updateLevel = this._healthLevelFor("updates", availableCount);
-		const badge = availableCount ? `<b class="badge update-badge ${updateLevel || "healthy"}">${availableCount} ${this._tp("labels.available", availableCount)}</b>` : visibleUpdates.length ? `<span class="backup-result-pill in-progress">${this._escape(this._t("labels.pendingRestart"))}</span>` : repairsReady ? `<span class="backup-result-pill ok">${this._escape(this._t("labels.upToDate"))}</span>` : "";
+		const badge = !countersReady ? "" : availableCount ? `<b class="badge update-badge ${updateLevel || "healthy"}">${availableCount} ${this._tp("labels.available", availableCount)}</b>` : visibleUpdates.length ? `<span class="backup-result-pill in-progress">${this._escape(this._t("labels.pendingRestart"))}</span>` : repairsReady ? `<span class="backup-result-pill ok">${this._escape(this._t("labels.upToDate"))}</span>` : "";
 		return this._renderSection("updates", "mdi:package-up", this._t("sections.updates"), `<div class="updates subsection-panel">${rows}</div>`, badge);
 	}
 
