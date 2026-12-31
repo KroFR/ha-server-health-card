@@ -3541,8 +3541,7 @@ class HaServerHealthCard extends HTMLElement {
 
 	_styles() {
 		return `
-			:host { overflow-anchor:none; --blue:#039be5; --purple:#7857d8; --green:#23a86b; --orange:#f59b23; --red:#e34d59; --ha-server-tile-background:#f5f5f5; --sh-font-title:20px; --sh-font-section:16px; --sh-font-body:14px; --sh-font-small:12px; --sh-weight-regular:400; --sh-weight-medium:500; display:block; font-family:var(--ha-card-header-font-family,inherit); }
-			:host(.dark-mode) { --ha-server-tile-background:#252525; }
+			:host { overflow-anchor:none; --blue:#039be5; --purple:#7857d8; --green:#23a86b; --orange:#f59b23; --red:#e34d59; --ha-server-tile-background:color-mix(in srgb,var(--primary-text-color) 5%,var(--ha-card-background,var(--card-background-color,#ffffff))); --sh-font-title:20px; --sh-font-section:16px; --sh-font-body:14px; --sh-font-small:12px; --sh-weight-regular:400; --sh-weight-medium:500; display:block; font-family:var(--ha-card-header-font-family,inherit); }
 			ha-card { overflow:hidden; overflow-anchor:none; } ha-card:has(.container-diagnostic-toggle[aria-expanded="true"]) { overflow:visible; }
 			.shell { padding:12px; }
 			.loading { padding:24px; text-align:center; }
