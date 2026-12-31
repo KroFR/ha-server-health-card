@@ -3547,7 +3547,7 @@ class HaServerHealthCard extends HTMLElement {
 			.loading { padding:24px; text-align:center; }
 			.hero { padding:2px 2px 10px; } .hero.pill-only { display:none; } .hero.pill-only + .health-status { margin-top:0; }
 			.hero-row { display:grid; grid-template-columns:42px minmax(0,1fr); gap:10px; align-items:center; } .hero-row.without-icon { grid-template-columns:minmax(0,1fr); } .hero.header-compact .hero-row { grid-template-columns:minmax(0,1fr); } .hero.header-compact .hero-row:not(.without-icon) { grid-template-columns:42px minmax(0,1fr); }
-			.hero-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; color:#fff; background:linear-gradient(145deg,#35c5f0,var(--blue)); }
+			.hero-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; color:#fff; background:linear-gradient(145deg,color-mix(in srgb,var(--blue) 70%,white),var(--blue)); }
 			.hero-icon ha-icon { --mdc-icon-size:27px; }
 			.hero-copy { min-width:0; }
 			.hero-copy h2 { margin:0; font-size:var(--sh-font-title); font-weight:var(--sh-weight-medium); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -3639,7 +3639,7 @@ class HaServerHealthCard extends HTMLElement {
 			.instance-stat.is-static[title], .metric-variation[title], .container-update-badge[title] { cursor:help; }
 			.container-diagnostic-toggle ha-icon { --mdc-icon-size:15px; }
 			.container-diagnostic-toggle:focus-visible { outline:1px solid var(--primary-color); border-radius:4px; }
-			.container-diagnostic-popup { display:none; position:absolute; z-index:20; left:0; bottom:calc(100% + 5px); width:max-content; max-width:min(290px,75vw); padding:9px; border:1px solid var(--divider-color); border-radius:7px; background:var(--card-background-color); color:var(--primary-text-color); box-shadow:0 3px 12px rgba(0,0,0,.25); font-size:11px; font-weight:400; line-height:1.5; white-space:normal; }
+			.container-diagnostic-popup { display:none; position:absolute; z-index:20; left:0; bottom:calc(100% + 5px); width:max-content; max-width:min(290px,75vw); padding:9px; border:1px solid var(--divider-color); border-radius:7px; background:var(--ha-card-background,var(--card-background-color)); color:var(--primary-text-color); box-shadow:0 3px 12px color-mix(in srgb,var(--primary-text-color) 25%,transparent); font-size:11px; font-weight:400; line-height:1.5; white-space:normal; }
 			.metric-diagnostic-tile .container-diagnostic-popup { display:none !important; }
 			.diagnostic-portal { position:fixed; z-index:9999; left:var(--diagnostic-x,8px); top:var(--diagnostic-y,8px); bottom:auto; display:block; width:max-content; max-width:min(290px,calc(100vw - 16px)); box-sizing:border-box; pointer-events:none; }
 			.diagnostic-portal[hidden] { display:none; }
