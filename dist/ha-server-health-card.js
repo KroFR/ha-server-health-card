@@ -618,6 +618,9 @@ class HaServerHealthCard extends HTMLElement {
 		this._uploadingBackupAgents = new Set();
 		this._backupUploadProgress = new Map();
 		this._updateProgressSeen = new Set();
+		this._recentMarketplaceUpdates = new Map();
+		this._previousUpdateStates = new Map();
+		this._marketplaceGraceTimer = null;
 		this._marketplaceRestartDomains = new Set();
 		this._marketplaceRepairsLoadedAt = 0;
 		this._marketplaceRepairsLoading = false;
@@ -668,6 +671,7 @@ class HaServerHealthCard extends HTMLElement {
 		const previousLocaleSignature = this._localeSignature;
 		const previousTranslationLanguage = this._translationLanguage;
 		this._hass = hass;
+		this._trackMarketplaceUpdateCompletion();
 		this._syncBackupUploadSubscription();
 		this._loadMarketplaceRestartRepairs();
 		if (this._uploadingBackupAgents.size && this._state(this._entities.backupEvent)?.attributes?.event_type !== "in_progress") {
@@ -1015,10 +1019,55 @@ class HaServerHealthCard extends HTMLElement {
 		return ids;
 	}
 
-	async _loadMarketplaceRestartRepairs() {
+	_trackMarketplaceUpdateCompletion() {
+		const current = new Map();
+		const now = Date.now();
+		let completed = false;
+		for (const state of Object.values(this._hass?.states || {})) {
+			if (!state.entity_id?.startsWith("update.")) continue;
+			const id = state.entity_id;
+			const previous = this._previousUpdateStates.get(id);
+			const progress = state.attributes?.in_progress === true;
+			current.set(id, { state: state.state, progress, installed: state.attributes?.installed_version });
+			if (!previous || state.state !== "off" || progress ||
+				(previous.state !== "on" && !previous.progress)) continue;
+			const marketplace = this._marketplaceUpdateEntities.has(id) ||
+				["marketplace", "hacs"].includes(String(this._updateRegistryEntry(id)?.platform || "").toLowerCase());
+			if (!marketplace) continue;
+			if (!previous.progress && previous.installed === state.attributes?.installed_version) continue;
+			this._recentMarketplaceUpdates.set(id, now + 5000);
+			completed = true;
+		}
+		this._previousUpdateStates = current;
+		if (completed) {
+			this._marketplaceRepairsLoadedAt = 0;
+			this._loadMarketplaceRestartRepairs(true);
+			setTimeout(() => { if (this.isConnected && this._recentMarketplaceUpdates.size) this._loadMarketplaceRestartRepairs(true); }, 2000);
+			setTimeout(() => { if (this.isConnected && this._recentMarketplaceUpdates.size) this._loadMarketplaceRestartRepairs(true); }, 4000);
+			this._scheduleMarketplaceGraceExpiry();
+		}
+	}
+
+	_scheduleMarketplaceGraceExpiry() {
+		if (this._marketplaceGraceTimer) clearTimeout(this._marketplaceGraceTimer);
+		this._marketplaceGraceTimer = null;
+		const now = Date.now();
+		for (const [id, deadline] of this._recentMarketplaceUpdates) {
+			if (deadline <= now || this._pendingRestartEntityIds().has(id)) this._recentMarketplaceUpdates.delete(id);
+		}
+		if (!this._recentMarketplaceUpdates.size) return;
+		const next = Math.min(...this._recentMarketplaceUpdates.values());
+		this._marketplaceGraceTimer = setTimeout(() => {
+			this._marketplaceGraceTimer = null;
+			this._scheduleMarketplaceGraceExpiry();
+			this._refreshDynamicContent(["updates"]);
+		}, Math.max(1, next - now));
+	}
+
+	async _loadMarketplaceRestartRepairs(force = false) {
 		const hass = this._hass;
 		if (!this.isConnected || hass?.user?.is_admin !== true || !hass.callWS || this._marketplaceRepairsLoading) return;
-		if (this._marketplaceRepairsConnection === hass.connection && Date.now() - this._marketplaceRepairsLoadedAt < 30000) return;
+		if (!force && this._marketplaceRepairsConnection === hass.connection && Date.now() - this._marketplaceRepairsLoadedAt < 30000) return;
 		this._marketplaceRepairsLoading = true;
 		try {
 			const response = await hass.callWS({ type: "repairs/list_issues" });
@@ -1035,6 +1084,7 @@ class HaServerHealthCard extends HTMLElement {
 			this._marketplaceRepairsConnection = hass.connection;
 			this._marketplaceRepairsLoadedAt = Date.now();
 			const nextIds = this._pendingRestartEntityIds();
+			this._scheduleMarketplaceGraceExpiry();
 			if ([...previousIds].some((id) => !nextIds.has(id)) || [...nextIds].some((id) => !previousIds.has(id))) {
 				this._refreshDynamicContent(["updates"]);
 			} else this._updateUpdateChips();
@@ -1046,8 +1096,9 @@ class HaServerHealthCard extends HTMLElement {
 	_availableUpdates() {
 		if (!this._hass?.states) return [];
 		const pending = this._pendingRestartEntityIds();
+		const now = Date.now();
 		const updates = Object.values(this._hass.states).filter((state) =>
-			state.entity_id.startsWith("update.") && (state.state === "on" || state.attributes?.in_progress === true || pending.has(state.entity_id))
+			state.entity_id.startsWith("update.") && (state.state === "on" || state.attributes?.in_progress === true || pending.has(state.entity_id) || (this._recentMarketplaceUpdates.get(state.entity_id) > now))
 		);
 		if (!this._hasSupervisor()) {
 			const entityId = this._coreUpdateEntity();
@@ -3077,7 +3128,8 @@ class HaServerHealthCard extends HTMLElement {
 		const active = state.attributes?.in_progress === true;
 		if (!active) {
 			this._updateProgressSeen.delete(id);
-			return this._pendingRestartEntityIds().has(id) ? this._t("labels.pendingRestart") : this._t("labels.update");
+			return this._pendingRestartEntityIds().has(id) ? this._t("labels.pendingRestart")
+				: this._recentMarketplaceUpdates.get(id) > Date.now() ? "Completing…" : this._t("labels.update");
 		}
 		const percent = state.attributes?.update_percentage;
 		if (typeof percent === "number" && Number.isFinite(percent) && percent >= 0) {
@@ -3629,6 +3681,10 @@ class HaServerHealthCard extends HTMLElement {
 		this._stopBackupUploadSubscription();
 		if (this._marketplaceRepairsTimer) clearInterval(this._marketplaceRepairsTimer);
 		this._marketplaceRepairsTimer = null;
+		if (this._marketplaceGraceTimer) clearTimeout(this._marketplaceGraceTimer);
+		this._marketplaceGraceTimer = null;
+		this._recentMarketplaceUpdates.clear();
+		this._previousUpdateStates.clear();
 		this._marketplaceRepairsConnection = null;
 		this._marketplaceRepairsLoadedAt = 0;
 		this._marketplaceRestartDomains.clear();
