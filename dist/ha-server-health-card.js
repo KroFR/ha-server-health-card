@@ -3387,6 +3387,10 @@ class HaServerHealthCard extends HTMLElement {
 	_bindMoreInfo(root = this.shadowRoot) {
 		root.querySelectorAll("[data-more-info]").forEach((button) => {
 			button.addEventListener("click", () => {
+				if (button.classList.contains("update-action") && button.classList.contains("pending-restart")) {
+					this._navigate("/config/repairs");
+					return;
+				}
 				const entityId = button.dataset.moreInfo;
 				if (!this._isValidEntityId(entityId)) return;
 				this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
