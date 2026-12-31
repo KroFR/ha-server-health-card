@@ -86,7 +86,9 @@ The Updates section lists native update entities that currently report an availa
 | ----------- | ---------- |
 | <img width="453" height="385" alt="image" src="https://github.com/user-attachments/assets/0e3c0f76-77c2-47d2-a1a8-a23134ad939e" /> | <img width="454" height="386" alt="image" src="https://github.com/user-attachments/assets/4bc54c4f-a5a6-4d7a-8614-4cbca978e988" /> |
 
-Available updates are grouped into Home Assistant, Marketplace, Firmware, Apps, and Others. Empty groups are hidden, each visible group shows its item count, and a dedicated **All updates are installed** message is displayed when no updates remain. The total number of available updates can participate in global Health analysis.
+- Available updates are grouped into Home Assistant, Marketplace, Firmware, Apps, and Others. Empty groups are hidden, each visible group shows its item count, and a dedicated **All updates are installed** message is displayed when no updates remain. 
+- Available updates and confirmed Marketplace restart repairs have separate Health thresholds.
+- Plugins requiring a restart show **Pending restart** and link to **Settings → Repairs**.
 
 ## 🗄️ Backups
 
