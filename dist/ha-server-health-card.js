@@ -3201,7 +3201,8 @@ class HaServerHealthCard extends HTMLElement {
 		const rows = visibleUpdates.length ? groups.map(([key, label]) => {
 			const items = classified.get(key);
 			if (!items?.length) return "";
-			return `<section class="update-group ${key}"><div class="update-group-head"><strong>${this._escape(label)}</strong><span>${items.length}</span></div><div class="update-group-list">${items.map((state) => this._renderUpdateRow(state)).join("")}</div></section>`;
+			const availableInGroup = items.filter((state) => state.state === "on").length;
+			return `<section class="update-group ${key}"><div class="update-group-head"><strong>${this._escape(label)}</strong>${availableInGroup ? `<span>${availableInGroup}</span>` : ""}</div><div class="update-group-list">${items.map((state) => this._renderUpdateRow(state)).join("")}</div></section>`;
 		}).join("") : repairsReady ? `<div class="empty"><ha-icon icon="mdi:check-circle"></ha-icon>${this._t("card.updatesUpToDate")}</div>` : "";
 		const availableCount = visibleUpdates.filter((state) => state.state === "on").length;
 		const updateLevel = this._healthLevelFor("updates", availableCount);
