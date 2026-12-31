@@ -616,6 +616,7 @@ class HaServerHealthCard extends HTMLElement {
 		this._backupDetailsOpen = false;
 		this._uploadingBackupAgents = new Set();
 		this._backupUploadProgress = new Map();
+		this._updateProgressSeen = new Set();
 		this._backupUploadConnection = null;
 		this._unsubscribeBackupUploads = null;
 		this._backupUploadSubscriptionToken = 0;
@@ -689,6 +690,7 @@ class HaServerHealthCard extends HTMLElement {
 			return;
 		}
 		this._refreshDynamicContent(localePreferencesChanged ? ["backups"] : null);
+		this._updateUpdateChips();
 	}
 
 	getCardSize() {
@@ -994,7 +996,7 @@ class HaServerHealthCard extends HTMLElement {
 	_availableUpdates() {
 		if (!this._hass?.states) return [];
 		const updates = Object.values(this._hass.states).filter((state) =>
-			state.entity_id.startsWith("update.") && state.state === "on"
+			state.entity_id.startsWith("update.") && (state.state === "on" || state.attributes?.in_progress === true)
 		);
 		if (!this._hasSupervisor()) {
 			const entityId = this._coreUpdateEntity();
@@ -2092,7 +2094,7 @@ class HaServerHealthCard extends HTMLElement {
 		if (id === "database") return JSON.stringify([this._stateSignature(e.database), this._databaseHistory7d.loadedAt, this._recorderInfo.loadedAt]);
 		if (id === "containers-apps") return JSON.stringify([this._containersApps.loadedAt,this._containerRecorderMetrics.loadedAt,...this._availableUpdates().map((state) => this._stateSignature(state.entity_id))]);
 		if (id === "storage") return JSON.stringify(Object.values(this._hass?.states || {}).filter((state) => /disk|swap/.test(state.entity_id)).map((state) => [state.entity_id, state.state, state.last_updated]));
-		if (id === "updates") return JSON.stringify([this._coreUpdateEntity(), ...this._availableUpdates().map((state) => this._stateSignature(state.entity_id))]);
+		if (id === "updates") return JSON.stringify([this._coreUpdateEntity(), ...this._availableUpdates().map((state) => [state.entity_id, state.attributes?.installed_version, state.attributes?.latest_version, state.attributes?.entity_picture, state.attributes?.icon])]);
 		if (id === "backups") return JSON.stringify([this._stateSignature(e.backupStatus), this._state(e.backupEvent)?.attributes?.event_type, this._state(e.backupEvent)?.attributes?.backup_stage, this._stateSignature(e.lastBackupSize), this._stateSignature(e.lastBackup), this._stateSignature(e.nextBackup), this._localePreferencesSignature(), this._backupManager.loadedAt, [...this._uploadingBackupAgents].join("|")]);
 		return "";
 	}
@@ -3019,6 +3021,34 @@ class HaServerHealthCard extends HTMLElement {
 		this._refreshDynamicContent(refreshIds);
 	}
 
+	_updateChipLabel(state) {
+		const id = state.entity_id;
+		const active = state.attributes?.in_progress === true;
+		if (!active) {
+			this._updateProgressSeen.delete(id);
+			return this._t("labels.update");
+		}
+		const percent = state.attributes?.update_percentage;
+		if (typeof percent === "number" && Number.isFinite(percent) && percent >= 0) {
+			this._updateProgressSeen.add(id);
+			return `Updating ${Math.min(100, Math.round(percent))}%`;
+		}
+		return this._updateProgressSeen.has(id) ? "Completing…" : "Updating";
+	}
+
+	_updateUpdateChips() {
+		const active = new Set();
+		for (const state of this._availableUpdates()) {
+			active.add(state.entity_id);
+			const chip = [...this.shadowRoot.querySelectorAll(".update-action[data-update-entity]")]
+				.find((element) => element.dataset.updateEntity === state.entity_id)?.querySelector("span");
+			if (!chip || state.core_version_binary) continue;
+			const label = this._updateChipLabel(state);
+			if (chip.textContent !== label) chip.textContent = label;
+		}
+		for (const id of this._updateProgressSeen) if (!active.has(id)) this._updateProgressSeen.delete(id);
+	}
+
 	_renderUpdateRow(state) {
 		const picture = state.attributes.entity_picture;
 		if (picture && !this._signedPictureUrls.has(picture)) this._loadSignedPictureUrl(picture);
@@ -3029,7 +3059,7 @@ class HaServerHealthCard extends HTMLElement {
 		const name = this._escape(state.attributes.title || state.attributes.friendly_name || state.entity_id);
 		const installed = this._escape(state.attributes.installed_version || "--");
 		const latest = this._escape(state.attributes.latest_version || "--");
-		return `<div class="update-row"><button type="button" class="update-info" data-more-info="${this._escape(state.entity_id)}">${visual}<span><strong>${name}</strong><small class="update-meta"><span class="update-type"><ha-icon icon="${this._escape(metadata.icon)}"></ha-icon>${this._escape(metadata.label)}</span><span class="update-version"><b>${installed}</b><ha-icon icon="mdi:arrow-right"></ha-icon><b>${latest}</b></span></small></span></button><button type="button" class="update-action" data-more-info="${this._escape(state.entity_id)}"><ha-icon icon="${state.core_version_binary ? "mdi:information-outline" : "mdi:package-down"}"></ha-icon><span>${this._t(state.core_version_binary ? "labels.details" : "labels.update")}</span></button></div>`;
+		return `<div class="update-row"><button type="button" class="update-info" data-more-info="${this._escape(state.entity_id)}">${visual}<span><strong>${name}</strong><small class="update-meta"><span class="update-type"><ha-icon icon="${this._escape(metadata.icon)}"></ha-icon>${this._escape(metadata.label)}</span><span class="update-version"><b>${installed}</b><ha-icon icon="mdi:arrow-right"></ha-icon><b>${latest}</b></span></small></span></button><button type="button" class="update-action" data-update-entity="${this._escape(state.entity_id)}" data-more-info="${this._escape(state.entity_id)}"><ha-icon icon="${state.core_version_binary ? "mdi:information-outline" : "mdi:package-down"}"></ha-icon><span>${state.core_version_binary ? this._t("labels.details") : this._updateChipLabel(state)}</span></button></div>`;
 	}
 
 	_renderUpdates(updates) {
