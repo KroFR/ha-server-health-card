@@ -3087,6 +3087,14 @@ class HaServerHealthCard extends HTMLElement {
 		return this._updateProgressSeen.has(id) ? "Completing…" : "Updating";
 	}
 
+	_updateChipIcon(label) {
+		if (label === this._t("labels.pendingRestart")) return "mdi:restart-alert";
+		if (label === "Completing…") return "mdi:check-circle-outline";
+		if (/^Updating \d+%$/.test(label)) return "mdi:progress-clock";
+		if (label === "Updating") return "mdi:progress-download";
+		return "mdi:package-down";
+	}
+
 	_updateUpdateChips() {
 		const active = new Set();
 		for (const state of this._availableUpdates()) {
@@ -3100,7 +3108,9 @@ class HaServerHealthCard extends HTMLElement {
 			const pending = label === this._t("labels.pendingRestart");
 			button?.classList.toggle("pending-restart", pending);
 			button?.closest(".update-row")?.classList.toggle("pending-restart", pending);
-			button?.querySelector("ha-icon")?.setAttribute("icon", pending ? "mdi:restart-alert" : "mdi:package-down");
+			const icon = button?.querySelector("ha-icon");
+			const nextIcon = this._updateChipIcon(label);
+			if (icon && icon.getAttribute("icon") !== nextIcon) icon.setAttribute("icon", nextIcon);
 		}
 		for (const id of this._updateProgressSeen) if (!active.has(id)) this._updateProgressSeen.delete(id);
 	}
@@ -3116,7 +3126,8 @@ class HaServerHealthCard extends HTMLElement {
 		const installed = this._escape(state.attributes.installed_version || "--");
 		const latest = this._escape(state.attributes.latest_version || "--");
 		const pendingRestart = state.attributes?.in_progress !== true && this._pendingRestartEntityIds().has(state.entity_id);
-		return `<div class="update-row${pendingRestart ? " pending-restart" : ""}"><button type="button" class="update-info" data-more-info="${this._escape(state.entity_id)}">${visual}<span><strong>${name}</strong><small class="update-meta"><span class="update-type"><ha-icon icon="${this._escape(metadata.icon)}"></ha-icon>${this._escape(metadata.label)}</span><span class="update-version"><b>${installed}</b><ha-icon icon="mdi:arrow-right"></ha-icon><b>${latest}</b></span></small></span></button><button type="button" class="update-action${pendingRestart ? " pending-restart" : ""}" data-update-entity="${this._escape(state.entity_id)}" data-more-info="${this._escape(state.entity_id)}"><ha-icon icon="${state.core_version_binary ? "mdi:information-outline" : pendingRestart ? "mdi:restart-alert" : "mdi:package-down"}"></ha-icon><span>${state.core_version_binary ? this._t("labels.details") : this._updateChipLabel(state)}</span></button></div>`;
+		const chipLabel = state.core_version_binary ? this._t("labels.details") : this._updateChipLabel(state);
+		return `<div class="update-row${pendingRestart ? " pending-restart" : ""}"><button type="button" class="update-info" data-more-info="${this._escape(state.entity_id)}">${visual}<span><strong>${name}</strong><small class="update-meta"><span class="update-type"><ha-icon icon="${this._escape(metadata.icon)}"></ha-icon>${this._escape(metadata.label)}</span><span class="update-version"><b>${installed}</b><ha-icon icon="mdi:arrow-right"></ha-icon><b>${latest}</b></span></small></span></button><button type="button" class="update-action${pendingRestart ? " pending-restart" : ""}" data-update-entity="${this._escape(state.entity_id)}" data-more-info="${this._escape(state.entity_id)}"><ha-icon icon="${state.core_version_binary ? "mdi:information-outline" : this._updateChipIcon(chipLabel)}"></ha-icon><span>${chipLabel}</span></button></div>`;
 	}
 
 	_renderUpdates(updates) {
