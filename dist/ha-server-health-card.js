@@ -1079,13 +1079,14 @@ class HaServerHealthCard extends HTMLElement {
 				&& issue.ignored !== true && typeof issue.issue_domain === "string"
 				&& /^[a-z0-9_]+$/.test(issue.issue_domain)
 			).map((issue) => issue.issue_domain));
+			const firstRepairsLoad = this._marketplaceRepairsConnection !== hass.connection || !this._marketplaceRepairsLoadedAt;
 			const previousIds = this._pendingRestartEntityIds();
 			this._marketplaceRestartDomains = next;
 			this._marketplaceRepairsConnection = hass.connection;
 			this._marketplaceRepairsLoadedAt = Date.now();
 			const nextIds = this._pendingRestartEntityIds();
 			this._scheduleMarketplaceGraceExpiry();
-			if ([...previousIds].some((id) => !nextIds.has(id)) || [...nextIds].some((id) => !previousIds.has(id))) {
+			if (firstRepairsLoad || [...previousIds].some((id) => !nextIds.has(id)) || [...nextIds].some((id) => !previousIds.has(id))) {
 				this._refreshDynamicContent(["updates"]);
 			} else this._updateUpdateChips();
 		} catch (error) {
@@ -3191,18 +3192,20 @@ class HaServerHealthCard extends HTMLElement {
 			["others", this._t("labels.updateGroupOthers")],
 		];
 		const classified = new Map(groups.map(([key]) => [key, []]));
-		for (const state of updates) {
+		const repairsReady = this._marketplaceRepairsConnection === this._hass?.connection && this._marketplaceRepairsLoadedAt > 0;
+		const visibleUpdates = updates.filter((state) => repairsReady || this._updateMetadata(state).category !== "marketplace");
+		for (const state of visibleUpdates) {
 			const category = this._updateMetadata(state).category;
 			(classified.get(category) || classified.get("others")).push(state);
 		}
-		const rows = updates.length ? groups.map(([key, label]) => {
+		const rows = visibleUpdates.length ? groups.map(([key, label]) => {
 			const items = classified.get(key);
 			if (!items?.length) return "";
 			return `<section class="update-group ${key}"><div class="update-group-head"><strong>${this._escape(label)}</strong><span>${items.length}</span></div><div class="update-group-list">${items.map((state) => this._renderUpdateRow(state)).join("")}</div></section>`;
-		}).join("") : `<div class="empty"><ha-icon icon="mdi:check-circle"></ha-icon>${this._t("card.updatesUpToDate")}</div>`;
-		const availableCount = updates.filter((state) => state.state === "on").length;
+		}).join("") : repairsReady ? `<div class="empty"><ha-icon icon="mdi:check-circle"></ha-icon>${this._t("card.updatesUpToDate")}</div>` : "";
+		const availableCount = visibleUpdates.filter((state) => state.state === "on").length;
 		const updateLevel = this._healthLevelFor("updates", availableCount);
-		const badge = availableCount ? `<b class="badge update-badge ${updateLevel || "healthy"}">${availableCount} ${this._tp("labels.available", availableCount)}</b>` : updates.length ? `<span class="backup-result-pill in-progress">${this._escape(this._t("labels.pendingRestart"))}</span>` : `<span class="backup-result-pill ok">${this._escape(this._t("labels.upToDate"))}</span>`;
+		const badge = availableCount ? `<b class="badge update-badge ${updateLevel || "healthy"}">${availableCount} ${this._tp("labels.available", availableCount)}</b>` : visibleUpdates.length ? `<span class="backup-result-pill in-progress">${this._escape(this._t("labels.pendingRestart"))}</span>` : repairsReady ? `<span class="backup-result-pill ok">${this._escape(this._t("labels.upToDate"))}</span>` : "";
 		return this._renderSection("updates", "mdi:package-up", this._t("sections.updates"), `<div class="updates subsection-panel">${rows}</div>`, badge);
 	}
 
