@@ -571,6 +571,8 @@ const DEFAULT_CONFIG = {
 	health_unavailable_excluded_patterns: [],
 	health_updates_warning: 10,
 	health_updates_critical: 20,
+	health_pending_restarts_warning: 1,
+	health_pending_restarts_critical: 5,
 	health_check_core_update: true,
 	health_check_os_update: true,
 	health_check_backup: true,
@@ -1929,6 +1931,7 @@ class HaServerHealthCard extends HTMLElement {
 				? { warning: this._healthConfigNumber("health_unavailable_warning", 5, 0, 1000000), critical: this._healthConfigNumber("health_unavailable_critical", 15, 0, 1000000) }
 				: { warning: this._healthConfigNumber("health_unavailable_warning", 5) / 100, critical: this._healthConfigNumber("health_unavailable_critical", 15) / 100 },
 			updates: { warning: this._healthConfigNumber("health_updates_warning", 10, 0, 10000), critical: this._healthConfigNumber("health_updates_critical", 20, 0, 10000) },
+			pendingRestarts: { warning: this._healthConfigNumber("health_pending_restarts_warning", 1, 0, 10000), critical: this._healthConfigNumber("health_pending_restarts_critical", 5, 0, 10000) },
 		};
 	}
 
@@ -2057,6 +2060,18 @@ class HaServerHealthCard extends HTMLElement {
 			});
 		}
 
+		// Only confirmed Marketplace repairs count. Do not infer restarts from update states.
+		const repairsReady = this._marketplaceRepairsConnection === this._hass?.connection
+			&& this._marketplaceRepairsLoadedAt > 0;
+		const restartThreshold = this._healthThresholds().pendingRestarts;
+		if (repairsReady && restartThreshold.warning > 0) {
+			const count = this._marketplaceRestartDomains.size;
+			const level = this._healthLevelFor("pendingRestarts", count);
+			if (level) issues.push({
+				metric: "pendingRestarts", section: "updates", level,
+				label: this._t("labels.pendingRestart"), value: String(count),
+			});
+		}
 		const platformUpdates = [
 			["haCoreUpdate", this._coreUpdateEntity(), this._t("labels.haCoreUpdateAvailable"), this._config?.health_check_core_update !== false],
 			["haOsUpdate", this._entities.haOsUpdate, this._t("labels.haOsUpdateAvailable"), this._config?.health_check_os_update !== false],
@@ -4050,6 +4065,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 		<div class="health-metric-label">${this._t("labels.database")}</div>${this._numberField("health_database_warning","",{suffix:"MB",maximum:1000000})}${this._numberField("health_database_critical","",{suffix:"MB",maximum:1000000})}
 		<div class="health-metric-label">${this._t("labels.backupSizeHealth")}</div>${this._numberField("health_backup_size_warning","",{suffix:"MB",maximum:1000000})}${this._numberField("health_backup_size_critical","",{suffix:"MB",maximum:1000000})}
 		<div class="health-metric-label">${this._t("labels.availableUpdates")}</div>${this._numberField("health_updates_warning","",{maximum:10000})}${this._numberField("health_updates_critical","",{maximum:10000})}
+		<div class="health-metric-label">${this._t("labels.pendingRestart")}</div>${this._numberField("health_pending_restarts_warning","",{maximum:10000})}${this._numberField("health_pending_restarts_critical","",{maximum:10000})}
 		<div class="health-metric-label unavailable-metric-label"><span>${this._t("labels.unavailableRatio")}</span><select class="unavailable-mode-select" data-config="health_unavailable_mode"><option value="percentage">${this._t("editor.unavailableThresholdPercentage")}</option><option value="count">${this._t("editor.unavailableThresholdCount")}</option></select></div>${this._numberField("health_unavailable_warning","",{suffix:this._config?.health_unavailable_mode === "count" ? "" : "%",step:this._config?.health_unavailable_mode === "count" ? 1 : 0.1,maximum:this._config?.health_unavailable_mode === "count" ? 1000000 : 100})}${this._numberField("health_unavailable_critical","",{suffix:this._config?.health_unavailable_mode === "count" ? "" : "%",step:this._config?.health_unavailable_mode === "count" ? 1 : 0.1,maximum:this._config?.health_unavailable_mode === "count" ? 1000000 : 100})}
 		</div>
 
@@ -4390,6 +4406,7 @@ class HaServerHealthCardEditor extends HTMLElement {
 			["health_database_warning", "health_database_critical"],
 			["health_backup_size_warning", "health_backup_size_critical"],
 			["health_updates_warning", "health_updates_critical"],
+			["health_pending_restarts_warning", "health_pending_restarts_critical"],
 			["health_unavailable_warning", "health_unavailable_critical"],
 			["health_database_variation_warning", "health_database_variation_critical"],
 			["health_backup_variation_warning", "health_backup_variation_critical"],
