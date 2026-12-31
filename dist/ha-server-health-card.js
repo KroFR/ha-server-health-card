@@ -112,6 +112,7 @@ const TRANSLATIONS = {
 					"other": "available"
 				},
 				"update": "Update",
+				"pendingRestart": "Pending restart",
 				"details": "Details",
 				"updateTypeMarketplace": "Marketplace",
 				"updateTypeApplication": "Application",
@@ -617,6 +618,11 @@ class HaServerHealthCard extends HTMLElement {
 		this._uploadingBackupAgents = new Set();
 		this._backupUploadProgress = new Map();
 		this._updateProgressSeen = new Set();
+		this._marketplaceRestartDomains = new Set();
+		this._marketplaceRepairsLoadedAt = 0;
+		this._marketplaceRepairsLoading = false;
+		this._marketplaceRepairsConnection = null;
+		this._marketplaceRepairsTimer = null;
 		this._backupUploadConnection = null;
 		this._unsubscribeBackupUploads = null;
 		this._backupUploadSubscriptionToken = 0;
@@ -663,6 +669,7 @@ class HaServerHealthCard extends HTMLElement {
 		const previousTranslationLanguage = this._translationLanguage;
 		this._hass = hass;
 		this._syncBackupUploadSubscription();
+		this._loadMarketplaceRestartRepairs();
 		if (this._uploadingBackupAgents.size && this._state(this._entities.backupEvent)?.attributes?.event_type !== "in_progress") {
 			this._uploadingBackupAgents.clear();
 			this._backupUploadProgress.clear();
@@ -993,10 +1000,54 @@ class HaServerHealthCard extends HTMLElement {
 		return `<div class="version-tile system-info-tile backup-date-tile"${attributes}><ha-icon icon="${this._escape(icon)}"></ha-icon><span><small>${this._escape(label)}</small><strong>${this._escape(date)}</strong>${relative ? `<em>(${this._escape(relative)})</em>` : ""}</span></div>`;
 	}
 
+	_marketplaceRestartEntity(domain) {
+		const candidates = [`update.${domain}`, `update.${domain}_update`];
+		const matches = candidates.filter((id) => this._hass?.states?.[id]?.entity_id === id);
+		return matches.length === 1 ? matches[0] : null;
+	}
+
+	_pendingRestartEntityIds() {
+		const ids = new Set();
+		for (const domain of this._marketplaceRestartDomains) {
+			const id = this._marketplaceRestartEntity(domain);
+			if (id) ids.add(id);
+		}
+		return ids;
+	}
+
+	async _loadMarketplaceRestartRepairs() {
+		const hass = this._hass;
+		if (!this.isConnected || hass?.user?.is_admin !== true || !hass.callWS || this._marketplaceRepairsLoading) return;
+		if (this._marketplaceRepairsConnection === hass.connection && Date.now() - this._marketplaceRepairsLoadedAt < 30000) return;
+		this._marketplaceRepairsLoading = true;
+		try {
+			const response = await hass.callWS({ type: "repairs/list_issues" });
+			if (!this.isConnected || this._hass?.connection !== hass.connection) return;
+			const issues = Array.isArray(response) ? response : response?.issues;
+			if (!Array.isArray(issues)) return;
+			const next = new Set(issues.filter((issue) =>
+				issue?.domain === "marketplace" && issue.translation_key === "restart_required"
+				&& issue.ignored !== true && typeof issue.issue_domain === "string"
+				&& /^[a-z0-9_]+$/.test(issue.issue_domain)
+			).map((issue) => issue.issue_domain));
+			const previousIds = this._pendingRestartEntityIds();
+			this._marketplaceRestartDomains = next;
+			this._marketplaceRepairsConnection = hass.connection;
+			this._marketplaceRepairsLoadedAt = Date.now();
+			const nextIds = this._pendingRestartEntityIds();
+			if ([...previousIds].some((id) => !nextIds.has(id)) || [...nextIds].some((id) => !previousIds.has(id))) {
+				this._refreshDynamicContent(["updates"]);
+			} else this._updateUpdateChips();
+		} catch (error) {
+			console.debug("[ha-server-health-card][updates] Marketplace repairs unavailable", error);
+		} finally { this._marketplaceRepairsLoading = false; }
+	}
+
 	_availableUpdates() {
 		if (!this._hass?.states) return [];
+		const pending = this._pendingRestartEntityIds();
 		const updates = Object.values(this._hass.states).filter((state) =>
-			state.entity_id.startsWith("update.") && (state.state === "on" || state.attributes?.in_progress === true)
+			state.entity_id.startsWith("update.") && (state.state === "on" || state.attributes?.in_progress === true || pending.has(state.entity_id))
 		);
 		if (!this._hasSupervisor()) {
 			const entityId = this._coreUpdateEntity();
@@ -1942,7 +1993,7 @@ class HaServerHealthCard extends HTMLElement {
 			}
 		}
 
-		const updates = this._availableUpdates().length;
+		const updates = this._availableUpdates().filter((state) => state.state === "on").length;
 		const updatesLevel = this._healthLevelFor("updates", updates);
 		if (updatesLevel) {
 			issues.push({
@@ -3026,7 +3077,7 @@ class HaServerHealthCard extends HTMLElement {
 		const active = state.attributes?.in_progress === true;
 		if (!active) {
 			this._updateProgressSeen.delete(id);
-			return this._t("labels.update");
+			return this._pendingRestartEntityIds().has(id) ? this._t("labels.pendingRestart") : this._t("labels.update");
 		}
 		const percent = state.attributes?.update_percentage;
 		if (typeof percent === "number" && Number.isFinite(percent) && percent >= 0) {
@@ -3045,6 +3096,10 @@ class HaServerHealthCard extends HTMLElement {
 			if (!chip || state.core_version_binary) continue;
 			const label = this._updateChipLabel(state);
 			if (chip.textContent !== label) chip.textContent = label;
+			const button = chip.closest(".update-action");
+			const pending = label === this._t("labels.pendingRestart");
+			button?.classList.toggle("pending-restart", pending);
+			button?.querySelector("ha-icon")?.setAttribute("icon", pending ? "mdi:restart" : "mdi:package-down");
 		}
 		for (const id of this._updateProgressSeen) if (!active.has(id)) this._updateProgressSeen.delete(id);
 	}
@@ -3059,7 +3114,8 @@ class HaServerHealthCard extends HTMLElement {
 		const name = this._escape(state.attributes.title || state.attributes.friendly_name || state.entity_id);
 		const installed = this._escape(state.attributes.installed_version || "--");
 		const latest = this._escape(state.attributes.latest_version || "--");
-		return `<div class="update-row"><button type="button" class="update-info" data-more-info="${this._escape(state.entity_id)}">${visual}<span><strong>${name}</strong><small class="update-meta"><span class="update-type"><ha-icon icon="${this._escape(metadata.icon)}"></ha-icon>${this._escape(metadata.label)}</span><span class="update-version"><b>${installed}</b><ha-icon icon="mdi:arrow-right"></ha-icon><b>${latest}</b></span></small></span></button><button type="button" class="update-action" data-update-entity="${this._escape(state.entity_id)}" data-more-info="${this._escape(state.entity_id)}"><ha-icon icon="${state.core_version_binary ? "mdi:information-outline" : "mdi:package-down"}"></ha-icon><span>${state.core_version_binary ? this._t("labels.details") : this._updateChipLabel(state)}</span></button></div>`;
+		const pendingRestart = state.attributes?.in_progress !== true && this._pendingRestartEntityIds().has(state.entity_id);
+		return `<div class="update-row"><button type="button" class="update-info" data-more-info="${this._escape(state.entity_id)}">${visual}<span><strong>${name}</strong><small class="update-meta"><span class="update-type"><ha-icon icon="${this._escape(metadata.icon)}"></ha-icon>${this._escape(metadata.label)}</span><span class="update-version"><b>${installed}</b><ha-icon icon="mdi:arrow-right"></ha-icon><b>${latest}</b></span></small></span></button><button type="button" class="update-action${pendingRestart ? " pending-restart" : ""}" data-update-entity="${this._escape(state.entity_id)}" data-more-info="${this._escape(state.entity_id)}"><ha-icon icon="${state.core_version_binary ? "mdi:information-outline" : pendingRestart ? "mdi:restart" : "mdi:package-down"}"></ha-icon><span>${state.core_version_binary ? this._t("labels.details") : this._updateChipLabel(state)}</span></button></div>`;
 	}
 
 	_renderUpdates(updates) {
@@ -3080,8 +3136,9 @@ class HaServerHealthCard extends HTMLElement {
 			if (!items?.length) return "";
 			return `<section class="update-group ${key}"><div class="update-group-head"><strong>${this._escape(label)}</strong><span>${items.length}</span></div><div class="update-group-list">${items.map((state) => this._renderUpdateRow(state)).join("")}</div></section>`;
 		}).join("") : `<div class="empty"><ha-icon icon="mdi:check-circle"></ha-icon>${this._t("card.updatesUpToDate")}</div>`;
-		const updateLevel = this._healthLevelFor("updates", updates.length);
-		const badge = updates.length ? `<b class="badge update-badge ${updateLevel || "healthy"}">${updates.length} ${this._tp("labels.available", updates.length)}</b>` : `<span class="backup-result-pill ok">${this._escape(this._t("labels.upToDate"))}</span>`;
+		const availableCount = updates.filter((state) => state.state === "on").length;
+		const updateLevel = this._healthLevelFor("updates", availableCount);
+		const badge = availableCount ? `<b class="badge update-badge ${updateLevel || "healthy"}">${availableCount} ${this._tp("labels.available", availableCount)}</b>` : updates.length ? `<span class="backup-result-pill in-progress">${this._escape(this._t("labels.pendingRestart"))}</span>` : `<span class="backup-result-pill ok">${this._escape(this._t("labels.upToDate"))}</span>`;
 		return this._renderSection("updates", "mdi:package-up", this._t("sections.updates"), `<div class="updates subsection-panel">${rows}</div>`, badge);
 	}
 
@@ -3544,6 +3601,9 @@ class HaServerHealthCard extends HTMLElement {
 		this._syncBackupUploadSubscription();
 		this._startContainersAppsRefresh();
 		this._startMonitoredAppsRefresh();
+		this._loadMarketplaceRestartRepairs();
+		if (this._marketplaceRepairsTimer) clearInterval(this._marketplaceRepairsTimer);
+		this._marketplaceRepairsTimer = setInterval(() => this._loadMarketplaceRestartRepairs(), 30000);
 		if (this._diagnosticEventsController === null && this.shadowRoot.querySelector("ha-card")) {
 			this._bindContainerDiagnostics();
 		}
@@ -3551,6 +3611,11 @@ class HaServerHealthCard extends HTMLElement {
 
 	disconnectedCallback() {
 		this._stopBackupUploadSubscription();
+		if (this._marketplaceRepairsTimer) clearInterval(this._marketplaceRepairsTimer);
+		this._marketplaceRepairsTimer = null;
+		this._marketplaceRepairsConnection = null;
+		this._marketplaceRepairsLoadedAt = 0;
+		this._marketplaceRestartDomains.clear();
 		if (typeof this._unsubscribeCollapsed === "function") this._unsubscribeCollapsed();
 		this._unsubscribeCollapsed = null;
 		if (this._containersAppsRefreshTimer) clearInterval(this._containersAppsRefreshTimer);
@@ -3625,7 +3690,7 @@ class HaServerHealthCard extends HTMLElement {
 			.info.ipv4 { overflow:visible; } .info.ipv4 > div { flex:1 1 0; min-width:0; overflow:visible; } .info.ipv4 strong { display:block; width:max-content; max-width:none; overflow:visible; text-overflow:clip; white-space:nowrap; font-size:12px; line-height:1.2; }
 			.disk { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 10px; padding:10px; border-radius:10px; background:var(--ha-server-tile-background); } .disk small { display:block; margin-top:2px; color:var(--secondary-text-color); font-size:9px; overflow:hidden; text-overflow:ellipsis; } .disk .meter { grid-column:1/-1; margin-top:0; }
 			.subsection-panel { overflow:hidden; padding:9px 10px; border:1px solid var(--divider-color); border-radius:10px; background:var(--ha-server-tile-background); }
-			.updates { display:grid; gap:12px; padding-bottom:0; } .update-group { display:grid; gap:3px; } .update-group + .update-group { padding-top:10px; border-top:1px solid var(--divider-color); } .update-group-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 2px 3px; } .update-group-head strong { color:var(--secondary-text-color); font-size:9px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; } .update-group-head span { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-width:18px; height:18px; padding:0 5px; border-radius:999px; color:var(--secondary-text-color); background:color-mix(in srgb,var(--secondary-text-color) 11%,transparent); font-size:9px; font-weight:600; } .update-group-list { display:grid; } .update-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; margin-inline:-10px; padding:7px 12px; border-bottom:1px solid var(--divider-color); } .update-row:hover,.update-row:focus-within { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .update-row:last-child { border-bottom:0; } .update-info { display:grid; grid-template-columns:22px minmax(0,1fr); align-items:center; gap:8px; min-width:0; padding:0; border:0; color:var(--primary-text-color); background:transparent; font:inherit; text-align:left; cursor:pointer; } .update-info > ha-icon { color:var(--secondary-text-color); --mdc-icon-size:20px; } .update-picture { width:20px; height:20px; object-fit:contain; border-radius:4px; } .update-info strong,.update-info small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .update-info strong { font-size:11px; } .update-info small { margin-top:4px; color:var(--secondary-text-color); font-size:10px; line-height:1.4; } .update-meta { display:flex !important; align-items:center; gap:10px; min-width:0; } .update-type,.update-version { display:inline-flex; align-items:center; gap:5px; min-width:0; } .update-type { flex:0 0 auto; color:var(--secondary-text-color); font-size:10px; font-weight:500; } .update-type ha-icon { --mdc-icon-size:13px; } .update-version { overflow:hidden; color:var(--primary-text-color); font-size:11px; } .update-version b { font-weight:600; white-space:nowrap; } .update-version b:last-child { font-weight:700; } .update-version ha-icon { flex:0 0 auto; color:var(--secondary-text-color); --mdc-icon-size:16px; } .update-action { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:58px; padding:5px 9px; border:0; border-radius:10px; color:var(--primary-color); background:color-mix(in srgb,var(--primary-color) 14%,transparent); font:inherit; font-size:10px; font-weight:700; cursor:pointer; } .update-action ha-icon { --mdc-icon-size:14px; } .update-action:hover { background:color-mix(in srgb,var(--primary-color) 22%,transparent); }
+			.updates { display:grid; gap:12px; padding-bottom:0; } .update-group { display:grid; gap:3px; } .update-group + .update-group { padding-top:10px; border-top:1px solid var(--divider-color); } .update-group-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 2px 3px; } .update-group-head strong { color:var(--secondary-text-color); font-size:9px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; } .update-group-head span { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-width:18px; height:18px; padding:0 5px; border-radius:999px; color:var(--secondary-text-color); background:color-mix(in srgb,var(--secondary-text-color) 11%,transparent); font-size:9px; font-weight:600; } .update-group-list { display:grid; } .update-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; margin-inline:-10px; padding:7px 12px; border-bottom:1px solid var(--divider-color); } .update-row:hover,.update-row:focus-within { background:color-mix(in srgb,var(--primary-color) 6%,transparent); } .update-row:last-child { border-bottom:0; } .update-info { display:grid; grid-template-columns:22px minmax(0,1fr); align-items:center; gap:8px; min-width:0; padding:0; border:0; color:var(--primary-text-color); background:transparent; font:inherit; text-align:left; cursor:pointer; } .update-info > ha-icon { color:var(--secondary-text-color); --mdc-icon-size:20px; } .update-picture { width:20px; height:20px; object-fit:contain; border-radius:4px; } .update-info strong,.update-info small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .update-info strong { font-size:11px; } .update-info small { margin-top:4px; color:var(--secondary-text-color); font-size:10px; line-height:1.4; } .update-meta { display:flex !important; align-items:center; gap:10px; min-width:0; } .update-type,.update-version { display:inline-flex; align-items:center; gap:5px; min-width:0; } .update-type { flex:0 0 auto; color:var(--secondary-text-color); font-size:10px; font-weight:500; } .update-type ha-icon { --mdc-icon-size:13px; } .update-version { overflow:hidden; color:var(--primary-text-color); font-size:11px; } .update-version b { font-weight:600; white-space:nowrap; } .update-version b:last-child { font-weight:700; } .update-version ha-icon { flex:0 0 auto; color:var(--secondary-text-color); --mdc-icon-size:16px; } .update-action { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:58px; padding:5px 9px; border:0; border-radius:10px; color:var(--primary-color); background:color-mix(in srgb,var(--primary-color) 14%,transparent); font:inherit; font-size:10px; font-weight:700; cursor:pointer; } .update-action ha-icon { --mdc-icon-size:14px; } .update-action:hover { background:color-mix(in srgb,var(--primary-color) 22%,transparent); } .update-action.pending-restart { color:var(--orange); background:color-mix(in srgb,var(--orange) 14%,transparent); }
 			.badge,.backup-result-pill { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-width:18px; min-height:18px; padding:2px 5px; border-radius:999px; font-size:10px; font-weight:400; line-height:14px; text-align:center; white-space:nowrap; } .badge { color:var(--blue); background:color-mix(in srgb,var(--blue) 12%,transparent); }
 			.update-badge.healthy { color:var(--green); background:color-mix(in srgb,var(--green) 14%,transparent); } .update-badge.warning { color:var(--orange); background:color-mix(in srgb,var(--orange) 14%,transparent); } .update-badge.critical { color:var(--red); background:color-mix(in srgb,var(--red) 14%,transparent); }
 			.database-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:6px; } .database-grid .database-growth-tile { box-sizing:border-box; min-height:58px; height:58px; } .database-growth-tile > ha-icon { color:var(--primary-color); } .database-static-tile { cursor:default; } .database-static-tile[data-more-info] { cursor:pointer; }
