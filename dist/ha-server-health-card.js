@@ -3639,7 +3639,7 @@ class HaServerHealthCard extends HTMLElement {
 			.instance-stat.is-static[title], .metric-variation[title], .container-update-badge[title] { cursor:help; }
 			.container-diagnostic-toggle ha-icon { --mdc-icon-size:15px; }
 			.container-diagnostic-toggle:focus-visible { outline:1px solid var(--primary-color); border-radius:4px; }
-			.container-diagnostic-popup { display:none; position:absolute; z-index:20; left:0; bottom:calc(100% + 5px); width:max-content; max-width:min(290px,75vw); padding:9px; border:1px solid var(--divider-color); border-radius:7px; background:var(--ha-card-background,var(--card-background-color)); color:var(--primary-text-color); box-shadow:0 3px 12px color-mix(in srgb,var(--primary-text-color) 25%,transparent); font-size:11px; font-weight:400; line-height:1.5; white-space:normal; }
+			.container-diagnostic-popup { display:none; position:absolute; z-index:20; left:0; bottom:calc(100% + 5px); width:max-content; max-width:min(290px,75vw); padding:9px; border:1px solid var(--divider-color); border-radius:7px; background:var(--ha-card-background,var(--card-background-color)); color:var(--primary-text-color); box-shadow:0 3px 12px rgba(0, 0, 0, 0.25); font-size:11px; font-weight:400; line-height:1.5; white-space:normal; }
 			.metric-diagnostic-tile .container-diagnostic-popup { display:none !important; }
 			.diagnostic-portal { position:fixed; z-index:9999; left:var(--diagnostic-x,8px); top:var(--diagnostic-y,8px); bottom:auto; display:block; width:max-content; max-width:min(290px,calc(100vw - 16px)); box-sizing:border-box; pointer-events:none; }
 			.diagnostic-portal[hidden] { display:none; }
