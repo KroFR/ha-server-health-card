@@ -1784,7 +1784,7 @@ class HaServerHealthCard extends HTMLElement {
 	_handleAppBackupStage(event) {
 		const now = Date.now();
 		for (const [id, time] of this._appBackupRequests) {
-			if (now - time > 90000 || this._state(id)?.attributes?.in_progress === true) this._appBackupRequests.delete(id);
+			if (now - time > 90000) this._appBackupRequests.delete(id);
 		}
 		if (event?.manager_state === "create_backup" && event.state === "in_progress") {
 			if (!this._appBackupActive && this._appBackupRequests.size === 1) {
@@ -3190,7 +3190,7 @@ class HaServerHealthCard extends HTMLElement {
 	_updateChipLabel(state) {
 		const id = state.entity_id;
 		const active = state.attributes?.in_progress === true;
-		if (!active && this._appBackupActive === id) return this._t("labels.updateBackingUp");
+		if (this._appBackupActive === id) return this._t("labels.updateBackingUp");
 		if (!active) {
 			this._updateProgressSeen.delete(id);
 			return this._pendingRestartEntityIds().has(id) ? this._t("labels.pendingRestart")
